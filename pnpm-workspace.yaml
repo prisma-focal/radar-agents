@@ -1,0 +1,6 @@
+# pnpm 12 supply-chain settings: allow esbuild's install script (tsx needs it); deny the "skills" permission the ai package requests.
+allowBuilds:
+  esbuild: true
+permissions:
+  ai:
+    skills: false

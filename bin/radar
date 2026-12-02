@@ -1,0 +1,4 @@
+#!/bin/sh
+# `radar <command>`: runs the TypeScript CLI with tsx (no build step).
+APP_DIR="$(cd "$(dirname "$(readlink -f "$0")")/.." && pwd)"
+exec node --import tsx "$APP_DIR/src/cli.ts" "$@"

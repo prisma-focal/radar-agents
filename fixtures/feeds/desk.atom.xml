@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Example AI Desk</title>
+  <id>urn:example:desk</id>
+  <updated>2026-11-30T09:00:00Z</updated>
+  <entry>
+    <title>Survey: 6 in 10 small businesses now use an AI assistant weekly</title>
+    <link rel="alternate" href="https://desk.example.com/2026/survey-small-business"/>
+    <id>urn:example:desk:1</id>
+    <summary>A survey of 1,000 small businesses on weekly AI use.</summary>
+  </entry>
+  <entry>
+    <title>Benchmark: cheaper models close the gap on everyday office tasks</title>
+    <link rel="alternate" href="https://desk.example.com/2026/office-benchmark"/>
+    <id>urn:example:desk:2</id>
+    <summary>On drafting, summarising and spreadsheet tasks, the gap is now small.</summary>
+  </entry>
+  <entry>
+    <title>Opinion: the coming superintelligence</title>
+    <link rel="alternate" href="https://desk.example.com/2026/opinion"/>
+    <id>urn:example:desk:3</id>
+    <summary>A speculative essay.</summary>
+  </entry>
+</feed>

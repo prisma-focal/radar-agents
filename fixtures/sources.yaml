@@ -1,0 +1,5 @@
+# Fixture feeds for dry runs without API keys or network. URLs use the reserved example.com domain.
+labs:
+  - {name: Example Lab News, url: "fixture:feeds/lab.rss.xml"}
+news:
+  - {name: Example AI Desk, url: "fixture:feeds/desk.atom.xml"}

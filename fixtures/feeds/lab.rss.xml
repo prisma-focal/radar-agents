@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Example Lab News</title>
+    <link>https://lab.example.com/</link>
+    <description>Fixture feed</description>
+    <item>
+      <title>Example Lab cuts prices of its mid-size model by half</title>
+      <link>https://lab.example.com/news/price-cut?utm_source=rss</link>
+      <description><![CDATA[<p>The mid-size model now costs half as much per million tokens.</p>]]></description>
+    </item>
+    <item>
+      <title>Meeting assistant adds automatic action items for small teams</title>
+      <link>https://lab.example.com/news/meeting-assistant</link>
+      <description>Action items are extracted and assigned after each call.</description>
+    </item>
+    <item>
+      <title>New agent mode can fill spreadsheets from email</title>
+      <link>https://lab.example.com/news/agent-spreadsheets</link>
+      <description>The agent reads invoices in email and fills a spreadsheet.</description>
+    </item>
+    <item>
+      <title>Lab raises another funding round</title>
+      <link>https://lab.example.com/news/funding</link>
+      <description>Funding news with little practical impact.</description>
+    </item>
+  </channel>
+</rss>

@@ -1,0 +1,20 @@
+website_repo: prisma-focal/website
+website_branch: main
+radar_agents_repo: prisma-focal/radar-agents
+# Read from the website repo at run time; config/sources.yaml and config/style/ are fallbacks.
+sources_path: docs/radar/sources.yaml
+style_paths:
+  en: src/content/radar/en/porque-agentes.md
+  pt: src/content/radar/pt/porque-agentes.md
+
+spend_cap_usd: 2          # per run (ISO week): scout + plan + draft together; abort if exceeded
+auto_approve_hours: 24
+researcher_max_steps: 10  # per story
+stories: { min: 3, max: 5 }
+topics: { min: 5, max: 8 }
+scout:
+  max_items_per_feed: 10
+  max_age_days: 10
+  min_score: 5            # 0-10; below this a candidate is kept in the ledger but not offered to the Planner
+editor: Nuno
+timezone: Europe/Lisbon

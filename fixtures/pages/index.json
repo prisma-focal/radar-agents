@@ -1,0 +1,8 @@
+{
+  "https://lab.example.com/news/price-cut?utm_source=rss": "price-cut.html",
+  "https://lab.example.com/news/price-cut": "price-cut.html",
+  "https://lab.example.com/news/meeting-assistant": "meeting.html",
+  "https://lab.example.com/news/agent-spreadsheets": "agent.html",
+  "https://desk.example.com/2026/survey-small-business": "survey.html",
+  "https://desk.example.com/2026/office-benchmark": "benchmark.html"
+}

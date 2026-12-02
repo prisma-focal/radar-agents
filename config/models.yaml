@@ -1,0 +1,17 @@
+# OpenRouter model id per agent role. The part before "/" is the model family:
+# writer and critic MUST be different families (the config loader refuses otherwise).
+# Ids are pinned (not the ~…-latest aliases) so a post's `models:` list stays meaningful.
+roles:
+  scout: deepseek/deepseek-v4.1-flash
+  planner: deepseek/deepseek-v4-pro
+  researcher: deepseek/deepseek-v4-pro
+  writer: qwen/qwen4-max
+  critic: deepseek/deepseek-v4-pro
+  secretary: deepseek/deepseek-v4.1-flash
+
+# Fallback USD prices per 1M tokens, used only when OpenRouter's response carries no cost
+# (it normally does: usage accounting is requested on every call). Checked 2026-12-02.
+prices:
+  deepseek/deepseek-v4.1-flash: { input: 0.051, output: 0.48 }
+  deepseek/deepseek-v4-pro: { input: 0.744, output: 1.503 }
+  qwen/qwen4-max: { input: 1.425, output: 4.275 }
