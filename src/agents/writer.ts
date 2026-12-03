@@ -70,12 +70,35 @@ export function writerPrompt(input: WriterInput, revision?: { previous: Draft; n
   return p;
 }
 
+/** Han, Hiragana, Katakana and Hangul never belong in an EN or PT-PT draft. Some models (Qwen) code-switch mid-sentence. */
+const FOREIGN_SCRIPT = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]+/gu;
+
+/** Each run of CJK characters in the draft, with a little context, e.g. `…agente que审核 o trabalho…`. */
+export function foreignScript(d: Draft): string[] {
+  const text = [d.title, d.summary, d.body].join('\n');
+  return [...text.matchAll(FOREIGN_SCRIPT)].map((m) => {
+    const from = Math.max(0, m.index - 20);
+    return `…${text.slice(from, m.index + m[0].length + 20).replace(/\s+/g, ' ')}…`;
+  });
+}
+
+/**
+ * One Writer call, plus at most one immediate retry if the output contains CJK characters.
+ * The retry doesn't use up the Critic's single rewrite; if it still leaks, codeProblems() fails the draft.
+ */
 export async function write(deps: Deps, lang: Lang, input: WriterInput, revision?: { previous: Draft; notes: string[] }): Promise<Draft> {
+  const system = writerSystem(lang, input.style[lang]);
+  const prompt = writerPrompt(input, revision);
+  const note = revision ? 'rewrite' : 'draft';
+  const draft = await callObject(deps, 'writer', { schema: Draft, system, prompt, lang, note });
+  const leaks = foreignScript(draft);
+  if (!leaks.length) return draft;
+  const language = lang === 'pt' ? 'European Portuguese' : 'English';
   return callObject(deps, 'writer', {
     schema: Draft,
-    system: writerSystem(lang, input.style[lang]),
-    prompt: writerPrompt(input, revision),
+    system,
+    prompt: `${prompt}\n\nIMPORTANT: your previous attempt contained Chinese/Japanese/Korean characters (${leaks.slice(0, 3).join(' ')}). Write ONLY in ${language}, Latin script.`,
     lang,
-    note: revision ? 'rewrite' : 'draft',
+    note: `${note} (retry: foreign script)`,
   });
 }

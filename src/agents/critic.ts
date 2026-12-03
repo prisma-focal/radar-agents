@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { callObject, type Deps } from '../llm/call.ts';
 import { citationProblems } from '../publisher/checks.ts';
 import type { Source } from './researcher.ts';
-import { HEADINGS, write, type Draft, type Lang, type WriterInput } from './writer.ts';
+import { foreignScript, HEADINGS, write, type Draft, type Lang, type WriterInput } from './writer.ts';
 
 export const Verdict = z.object({
   verdict: z.enum(['pass', 'fail']),
@@ -35,6 +35,7 @@ export function codeProblems(lang: Lang, d: Draft, sources: Source[]): string[] 
   const stories = (d.body.split(h.week)[1]?.split(h.numbers)[0] ?? '').match(/^### /gm)?.length ?? 0;
   if (stories < 3 || stories > 5) problems.push(`[${lang}] "${h.week}" must have 3-5 "###" stories, found ${stories}`);
   if (!/\[s\d+\]/.test(d.body)) problems.push(`[${lang}] no citations at all`);
+  for (const leak of foreignScript(d)) problems.push(`[${lang}] non-Latin (CJK) characters, rewrite in ${lang === 'pt' ? 'PT-PT' : 'English'}: ${leak}`);
   return problems;
 }
 
