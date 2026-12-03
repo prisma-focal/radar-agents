@@ -13,7 +13,7 @@ async function main() {
   const models = loadModels();
   const cfg = loadPipeline();
   const modelId = models.roles.secretary;
-  const openrouter = createOpenRouter({ apiKey: process.env.OPENROUTER_API_KEY });
+  const openrouter = createOpenRouter({ apiKey: process.env.OPENROUTER_API_KEY, baseURL: process.env.OPENROUTER_BASE_URL || undefined });
   const store = secretaryStore();
   const readToken = process.env.GITHUB_READ_TOKEN;
 

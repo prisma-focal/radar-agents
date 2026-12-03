@@ -7,7 +7,7 @@ import { fixtureModel } from './fixtures.ts';
 export type ModelResolver = (role: Role) => { model: LanguageModel; id: string };
 
 export function openRouterResolver(cfg: ModelsConfig, apiKey: string): ModelResolver {
-  const openrouter = createOpenRouter({ apiKey, appName: 'radar-agents', compatibility: 'strict' } as Parameters<typeof createOpenRouter>[0]);
+  const openrouter = createOpenRouter({ apiKey, baseURL: process.env.OPENROUTER_BASE_URL || undefined, appName: 'radar-agents', compatibility: 'strict' } as Parameters<typeof createOpenRouter>[0]);
   return (role) => {
     const id = cfg.roles[role];
     return { id, model: openrouter.chat(id, { usage: { include: true } }) };
