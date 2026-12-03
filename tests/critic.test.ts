@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { codeProblems, writeAndReview } from '../src/agents/critic.ts';
-import type { Draft } from '../src/agents/writer.ts';
+import { foreignScript, write, type Draft } from '../src/agents/writer.ts';
 import type { Source } from '../src/agents/researcher.ts';
 import { loadModels } from '../src/config.ts';
 import { RunContext, SpendCapExceeded } from '../src/run.ts';
@@ -40,6 +40,12 @@ describe('critic: deterministic checks', () => {
     expect(codeProblems('en', draft('en', swapped), sources).join()).toMatch(/out of order/);
     const oneStory = goodBody('en').replace(/### Two[\s\S]*?(?=## By)/, '').replace('### Three', 'Three');
     expect(codeProblems('en', draft('en', oneStory), sources).join()).toMatch(/3-5 "###" stories/);
+  });
+  it('flags CJK characters leaked into a draft', () => {
+    const leaked = draft('pt', goodBody('pt').replace('Try this.', 'quando pedes a um agente que审核 o trabalho de outro'));
+    expect(foreignScript(leaked)[0]).toContain('审核');
+    expect(codeProblems('pt', leaked, sources).join()).toMatch(/CJK.*审核/);
+    expect(foreignScript(draft('pt', goodBody('pt') + ' Ação, ecrã, ficheiro — “ok”.'))).toEqual([]);
   });
   it('flags a Sources heading in the body', () => {
     expect(codeProblems('en', draft('en', goodBody('en') + '\n\n## Sources\n\n- x'), sources).join()).toMatch(/frontmatter/);
@@ -99,5 +105,27 @@ describe('model config', () => {
   it('refuses writer and critic from the same family', () => {
     const raw = { roles: { ...modelsCfg.roles, critic: 'qwen/qwen3.7-max' } };
     expect(() => loadModels(raw)).toThrow(/different model families/);
+  });
+});
+
+const pad = '\n\n' + 'Filler sentence for the schema minimum. '.repeat(6);
+
+describe('writer: foreign-script retry', () => {
+  it('retries once when the draft contains CJK characters, then returns the clean draft', async () => {
+    const leaked = draft('pt', goodBody('pt').replace('Try this.', 'um agente que审核 o trabalho') + pad);
+    const clean = draft('pt', goodBody('pt') + pad);
+    const writer = sequenceModel([leaked, clean]);
+    const ctx = new RunContext(new Store(tmpDir()), '2026-w49', 'draft', true, 2);
+    const d = { ctx, models: resolver({ writer }), prices: modelsCfg.prices };
+    const out = await write(d, 'pt', input);
+    expect(out.body).toBe(clean.body);
+    expect(writer.doGenerateCalls.length).toBe(2);
+    expect(ctx.steps().filter((s) => s.agent === 'writer').map((s) => s.note)).toEqual(['draft', 'draft (retry: foreign script)']);
+  });
+  it('does not retry a clean draft', async () => {
+    const writer = sequenceModel([draft('en', goodBody('en') + pad)]);
+    const ctx = new RunContext(new Store(tmpDir()), '2026-w49', 'draft', true, 2);
+    await write({ ctx, models: resolver({ writer }), prices: modelsCfg.prices }, 'en', input);
+    expect(writer.doGenerateCalls.length).toBe(1);
   });
 });
