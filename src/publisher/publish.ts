@@ -1,10 +1,10 @@
-import type { PipelineConfig } from '../config.ts';
-import type { RunEvent } from '../state.ts';
+import { toEur, type PipelineConfig } from '../config.ts';
+import type { ArticleTag, RunEvent } from '../state.ts';
 import type { SourcePack } from '../agents/researcher.ts';
 import type { Draft, Lang } from '../agents/writer.ts';
 import { checkIssuePair, type PostFile } from './checks.ts';
 import type { GitHub } from './github.ts';
-import { buildPost, footer, modelsFor, perLanguage, prBody, runRecord, slugFor, withFooter, type TeamInfo } from './post.ts';
+import { buildPost, modelsFor, perLanguage, prBody, runRecord, slugFor, teamFor, type TeamInfo } from './post.ts';
 
 type Step = Extract<RunEvent, { type: 'step' }>;
 
@@ -14,7 +14,7 @@ export class PublishCheckFailed extends Error {
   }
 }
 
-/** Issue numbers already taken: files on main plus any radar/NNN branch (e.g. last week's unmerged PR). */
+/** Running numbers already taken: files on main plus any radar/NNN branch (e.g. an unmerged PR). */
 export async function usedIssueNumbers(gh: GitHub, cfg: PipelineConfig): Promise<number[]> {
   const names = await gh.listDir(cfg.website_repo, 'src/content/radar/en', cfg.website_branch);
   const fromFiles = names.map((n) => /^(\d{3})-/.exec(n)?.[1]).filter(Boolean).map(Number);
@@ -24,12 +24,15 @@ export async function usedIssueNumbers(gh: GitHub, cfg: PipelineConfig): Promise
 
 export type PublishInput = {
   cfg: PipelineConfig;
-  run: string;
-  issue: number;
-  date: string; // Friday
+  run: string; // ISO week (the budget window)
+  issue: number; // the article's running number
+  date: string; // the day the PR opens; Nuno may change it before merging
+  tag: ArticleTag;
+  topic: string; // topic id, for the run record
   started: string;
   drafts: Record<Lang, Draft>;
   pack: SourcePack;
+  /** This article's steps: its own research/writing/review plus its share of scouting and planning. */
   steps: Step[];
   team: TeamInfo;
   critic: { verdict: string; rounds: number; unresolved: string[] };
@@ -38,28 +41,31 @@ export type PublishInput = {
   usedIssues: number[];
 };
 
-/** Plain code, no LLM: build the three files (+ interventions copy) and run the site's checks. */
-export function buildFiles(input: PublishInput): { slug: string; files: PostFile[]; warnings: string[]; costTotal: number } {
+/** Plain code, no LLM: build the two posts + run record (+ interventions copy) and run the site's checks. */
+export function buildFiles(input: PublishInput): { slug: string; files: PostFile[]; warnings: string[]; costEur: number } {
   const slug = slugFor(input.issue, input.drafts.en.slug_topic);
   const totals = perLanguage(input.steps);
+  const agentMinutes = Math.max(1, Math.round(totals.total.ms / 60_000));
   const files: PostFile[] = [];
   for (const lang of ['pt', 'en'] as const) {
     const mine = totals[lang];
-    const body = withFooter(lang, input.drafts[lang].body, footer(lang, input.team, mine, totals.total.ms));
     files.push({
       path: `src/content/radar/${lang}/${slug}.md`,
       content: buildPost({
         lang,
         draft: input.drafts[lang],
+        tag: input.tag,
         issue: input.issue,
         date: input.date,
         run: input.run,
         sources: input.pack.sources,
         models: modelsFor(lang, input.steps),
         tokens: mine.tokens,
-        cost: mine.cost,
+        costEur: toEur(input.cfg, mine.cost),
+        team: teamFor(lang, input.team),
+        agentMinutes,
+        criticRounds: input.critic.rounds,
         editor: input.cfg.editor,
-        body,
       }),
     });
   }
@@ -70,17 +76,19 @@ export function buildFiles(input: PublishInput): { slug: string; files: PostFile
     run: input.run,
     issue: input.issue,
     slug,
+    topic: input.topic,
     started: input.started,
-    budget: input.cfg.spend_cap_usd,
+    budgetEur: input.cfg.spend_cap_eur,
+    eurPerUsd: input.cfg.eur_per_usd,
     steps: input.steps,
     critic: input.critic,
     sources: input.pack.sources,
     failed: input.pack.failed,
     dropped: input.dropped,
   });
-  files.push({ path: `radar-runs/${input.run}.json`, content: JSON.stringify(record, null, 2) + '\n' });
+  files.push({ path: `radar-runs/${slug}.json`, content: JSON.stringify(record, null, 2) + '\n' });
   if (input.interventionsJsonl.trim()) files.push({ path: 'radar-runs/interventions.jsonl', content: input.interventionsJsonl });
-  return { slug, files, warnings, costTotal: totals.total.cost };
+  return { slug, files, warnings, costEur: toEur(input.cfg, totals.total.cost) };
 }
 
 /** Branch radar/NNN from latest main, one commit, open the PR. Refuses anything that would touch main. */
@@ -90,23 +98,23 @@ export async function openRadarPR(gh: GitHub, input: PublishInput, built: Return
   const base = input.cfg.website_branch;
   if (!/^radar\/\d{3}$/.test(branch) || branch === base || branch === 'main') throw new Error(`refusing to push to ${branch}`);
   if (await gh.branchSha(input.cfg.website_repo, branch)) throw new Error(`branch ${branch} already exists`);
-  await gh.commitToNewBranch(input.cfg.website_repo, base, branch, built.files, `Radar #${nnn}: ${input.drafts.pt.title}\n\nRun ${input.run}, opened by the Radar Publisher.`);
+  await gh.commitToNewBranch(input.cfg.website_repo, base, branch, built.files, `Radar #${nnn}: ${input.drafts.pt.title}\n\nTopic ${input.topic} (${input.run}), opened by the Radar Publisher.`);
   const pr = await gh.openPR(
     input.cfg.website_repo,
     branch,
     base,
     `Radar #${nnn}: ${input.drafts.pt.title}`,
-    prBody({ critic: input.critic, cost: built.costTotal, budget: input.cfg.spend_cap_usd, sources: input.pack.sources, failed: input.pack.failed, warnings: built.warnings }),
+    prBody({ critic: input.critic, costEur: built.costEur, budgetEur: input.cfg.spend_cap_eur, sources: input.pack.sources, failed: input.pack.failed, warnings: built.warnings }),
   );
   return { branch, ...pr };
 }
 
-/** Contract: if the budget guard trips before the Writer, open a PR or an issue "Radar #NNN: skipped (budget)". We open an issue. */
-export async function reportBudgetSkip(gh: GitHub, cfg: PipelineConfig, issue: number, run: string, spent: number, record: unknown) {
+/** If the budget guard trips before the Writer, open an issue "Radar #NNN: skipped (budget)" with the run record. */
+export async function reportBudgetSkip(gh: GitHub, cfg: PipelineConfig, issue: number, run: string, spentUsd: number, record: unknown) {
   const nnn = String(issue).padStart(3, '0');
   return gh.openIssue(
     cfg.website_repo,
     `Radar #${nnn}: skipped (budget)`,
-    `The run ${run} stopped at the spend cap ($${spent.toFixed(4)} of $${cfg.spend_cap_usd.toFixed(2)}) before the Writer step. No post files.\n\n<details><summary>Run record</summary>\n\n\`\`\`json\n${JSON.stringify(record, null, 2)}\n\`\`\`\n</details>`,
+    `The week ${run} reached its spend cap (€${toEur(cfg, spentUsd).toFixed(4)} of €${cfg.spend_cap_eur.toFixed(2)}) before the Writer step. No post files.\n\n<details><summary>Run record</summary>\n\n\`\`\`json\n${JSON.stringify(record, null, 2)}\n\`\`\`\n</details>`,
   );
 }

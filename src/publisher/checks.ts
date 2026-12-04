@@ -4,6 +4,9 @@ import { z } from 'zod';
 /**
  * A copy of the website's build checks (src/content.config.ts + src/lib/radar-checks.ts in prisma-focal/website),
  * run by the Publisher before it opens a PR. Keep in sync when the site's rules change.
+ *
+ * `kind: article` (one short standalone article), `cost_eur` and the making-of fields (`team`, `agent_minutes`,
+ * `critic_rounds`) are the contract for the short-article format; the site must accept them before a Radar PR can merge.
  */
 
 export const TAGS = ['news', 'tools', 'productivity', 'numbers', 'behind-the-scenes', 'quarterly-radar'] as const;
@@ -16,18 +19,31 @@ const source = z.object({
   fetched: isoDay,
 });
 
+const teamMember = z.object({ role: z.string().min(1), model: z.string().min(1), note: z.string().optional() }).strict();
+
+/** Kinds that carry a running number (`issue`) and the full disclosure. */
+const NUMBERED = ['article'];
+
+/** Articles are bite-sized. Counted exactly like the site: [sN] markers removed, whitespace-separated tokens. */
+export const ARTICLE_WORDS = { min: 120, max: 250 };
+export const siteWordCount = (body: string) => stripCode(body).replace(CITATION, '').split(/\s+/).filter(Boolean).length;
+
 export const Frontmatter = z
   .object({
     title: z.string().min(1),
     tag: z.enum(TAGS),
-    kind: z.enum(['issue', 'essay']),
+    kind: z.enum(['article', 'essay']),
     issue: z.number().int().positive().optional(),
     date: isoDay,
     lang: z.enum(['pt', 'en']),
     summary: z.string().min(1),
     models: z.array(z.string().regex(/^[a-z0-9][a-z0-9._:/-]*$/, 'model ids are lower-case')),
     tokens: z.number().int().nonnegative(),
-    cost: z.number().nonnegative(),
+    cost_eur: z.number().nonnegative(), // EUR, per language version
+    team: z.array(teamMember).optional(),
+    agent_minutes: z.number().nonnegative().optional(),
+    critic_rounds: z.number().int().nonnegative().optional(),
+    run_note: z.string().optional(), // human-written, shown under the making-of table; the Publisher never sets it
     editor: z.string().default('Nuno'),
     draft: z.boolean().default(false),
     sources: z.array(source).default([]),
@@ -36,13 +52,12 @@ export const Frontmatter = z
   .strict()
   .superRefine((d, ctx) => {
     const fail = (message: string, path: string) => ctx.addIssue({ code: 'custom', message, path: [path] });
-    if (d.kind === 'issue') {
-      if (d.issue === undefined) fail('kind: issue needs an `issue` number', 'issue');
-      if (!d.run) fail('kind: issue needs a `run` id', 'run');
-      if (d.sources.length === 0) fail('kind: issue needs at least one source', 'sources');
-      if (new Date(`${d.date}T00:00:00Z`).getUTCDay() !== 5) fail('an issue’s date is the Friday it goes live', 'date');
-      if (!d.draft && d.models.length === 0) fail('a published issue must list the models that made it', 'models');
-    } else if (d.issue !== undefined) fail('only kind: issue posts have an `issue` number', 'issue');
+    if (NUMBERED.includes(d.kind)) {
+      if (d.issue === undefined) fail(`kind: ${d.kind} needs an \`issue\` number`, 'issue');
+      if (!d.run) fail(`kind: ${d.kind} needs a \`run\` id`, 'run');
+      if (d.sources.length === 0) fail(`kind: ${d.kind} needs at least one source`, 'sources');
+      if (!d.draft && d.models.length === 0) fail(`a published ${d.kind} must list the models that made it`, 'models');
+    } else if (d.issue !== undefined) fail('only kind: article posts have an `issue` number', 'issue');
     const seen = new Set<string>();
     for (const s of d.sources) {
       if (seen.has(s.id)) fail(`duplicate source id ${s.id}`, 'sources');
@@ -78,7 +93,7 @@ export type PostFile = { path: string; content: string };
 
 /**
  * Validate the new PT/EN pair the way the site build would.
- * `existingIssues` = issue numbers already used on the website (per language they are the same set).
+ * `existingIssues` = running numbers already used on the website (per language they are the same set).
  */
 export function checkIssuePair(files: PostFile[], existingIssues: number[] = []): { errors: string[]; warnings: string[] } {
   const errors: string[] = [];
@@ -106,13 +121,18 @@ export function checkIssuePair(files: PostFile[], existingIssues: number[] = [])
     }
     const fm = r.data;
     if (fm.lang !== folder) errors.push(`${f.path}: lang is "${fm.lang}" but the file is in "${folder}"`);
-    if (fm.kind === 'issue') {
+    if (NUMBERED.includes(fm.kind)) {
       const s = ISSUE_SLUG.exec(slug);
-      if (!s) errors.push(`${f.path}: issue slugs are NNN-short-topic, got "${slug}"`);
+      if (!s) errors.push(`${f.path}: ${fm.kind} slugs are NNN-short-topic, got "${slug}"`);
       else if (Number(s[1]) !== fm.issue) errors.push(`${f.path}: slug starts with ${s[1]} but issue is ${fm.issue}`);
       if (fm.issue !== undefined && existingIssues.includes(fm.issue)) errors.push(`${f.path}: issue ${fm.issue} is already used`);
     }
     for (const p of citationProblems(post.body, fm.sources.map((s) => s.id))) errors.push(`${f.path}: ${p}`);
+    if (fm.kind === 'article') {
+      const n = siteWordCount(post.body);
+      if (n < ARTICLE_WORDS.min || n > ARTICLE_WORDS.max) errors.push(`${f.path}: articles are ${ARTICLE_WORDS.min}-${ARTICLE_WORDS.max} words, this one has ${n}`);
+      if (/^#{1,6}\s/m.test(stripCode(post.body))) errors.push(`${f.path}: articles have no headings`);
+    }
     const cited = new Set([...stripCode(post.body).matchAll(CITATION)].map((x) => x[1]));
     const unused = fm.sources.map((s) => s.id).filter((id) => !cited.has(id));
     if (unused.length) warnings.push(`${f.path}: sources ${unused.join(', ')} are never cited`);

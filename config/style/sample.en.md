@@ -7,7 +7,7 @@ lang: en
 summary: The Radar is a real-life case of AI managing an asset, with its time, cost and effort shown in the open.
 models: []
 tokens: 0
-cost: 0
+cost_eur: 0
 editor: Nuno
 draft: false
 ---

@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { codeProblems, writeAndReview } from '../src/agents/critic.ts';
+import { codeProblems, wordCount, writeAndReview } from '../src/agents/critic.ts';
 import { foreignScript, write, type Draft } from '../src/agents/writer.ts';
 import type { Source } from '../src/agents/researcher.ts';
+import type { Topic } from '../src/state.ts';
 import { loadModels } from '../src/config.ts';
 import { RunContext, SpendCapExceeded } from '../src/run.ts';
 import { Store } from '../src/util/store.ts';
@@ -12,13 +13,15 @@ const sources: Source[] = [
   { id: 's2', title: 'B', url: 'https://b.example.com', fetched: '2026-12-01', status: 200, excerpt: '61% use AI weekly.' },
 ];
 
-const goodBody = (lang: 'en' | 'pt') => {
-  const h = lang === 'en' ? ['This week', 'By the numbers', 'Tip of the week'] : ['Esta semana', 'Em números', 'Dica da semana'];
-  return `Opening line [s1].\n\n## ${h[0]}\n\n### One\n\nText [s1].\n\n### Two\n\nText [s2].\n\n### Three\n\nText [s1].\n\n## ${h[1]}\n\n- 61% [s2].\n\n## ${h[2]}\n\nTry this.`;
-};
+const goodBody = (lang: 'en' | 'pt') =>
+  lang === 'en'
+    ? `Prices for reasoning models fell by half this month [s1]. ${'For a small team that means more room to test ideas before paying for them. '.repeat(6)}\n\nSixty-one percent of teams already use an assistant every week [s2]. ${'The question is no longer whether to try, but where it saves time. '.repeat(5)}`
+    : `O preço dos modelos de raciocínio caiu para metade este mês [s1]. ${'Para uma equipa pequena, isto dá mais margem para testar ideias antes de pagar por elas. '.repeat(5)}\n\nSessenta e um por cento das equipas já usam um assistente todas as semanas [s2]. ${'A pergunta deixou de ser se vale a pena, e passou a ser onde poupa tempo. '.repeat(4)}`;
 const draft = (lang: 'en' | 'pt', body = goodBody(lang)): Draft => ({ title: 'Title here', summary: 'A summary line.', slug_topic: 'one-two', body });
 
-const input = { stories: [], tip: { title: 'tip', idea: 'idea' }, notes: [], sources, style: { en: 'style', pt: 'estilo' } };
+const words = { min: 120, max: 250 };
+const topic: Topic = { id: 't1', title: 'Cheaper reasoning', angle: 'a', why: 'w', urls: [], tag: 'news', status: 'approved', order: 1, created: '2026-12-01T00:00:00Z' };
+const input = { topic, notes: 'notes [s1]', sources, style: { en: 'style', pt: 'estilo' }, words };
 
 function deps(critic: ReturnType<typeof sequenceModel>, cap = 2) {
   const ctx = new RunContext(new Store(tmpDir()), '2026-w49', 'draft', true, cap);
@@ -26,29 +29,34 @@ function deps(critic: ReturnType<typeof sequenceModel>, cap = 2) {
 }
 
 describe('critic: deterministic checks', () => {
-  it('accepts a well-formed draft', () => {
-    expect(codeProblems('en', draft('en'), sources)).toEqual([]);
-    expect(codeProblems('pt', draft('pt'), sources)).toEqual([]);
+  it('accepts a well-formed short article', () => {
+    expect(codeProblems('en', draft('en'), sources, words)).toEqual([]);
+    expect(codeProblems('pt', draft('pt'), sources, words)).toEqual([]);
   });
   it('flags citations to sources that were never fetched', () => {
-    const p = codeProblems('en', draft('en', goodBody('en') + ' Extra claim [s9].'), sources);
+    const p = codeProblems('en', draft('en', goodBody('en') + ' Extra claim [s9].'), sources, words);
     expect(p.join()).toMatch(/\[s9\]/);
   });
-  it('flags missing sections, wrong order and story count', () => {
-    expect(codeProblems('en', draft('en', 'No sections at all [s1].'), sources).join()).toMatch(/missing section "## This week"/);
-    const swapped = goodBody('en').replace('## By the numbers', '## TMP').replace('## Tip of the week', '## By the numbers').replace('## TMP', '## Tip of the week');
-    expect(codeProblems('en', draft('en', swapped), sources).join()).toMatch(/out of order/);
-    const oneStory = goodBody('en').replace(/### Two[\s\S]*?(?=## By)/, '').replace('### Three', 'Three');
-    expect(codeProblems('en', draft('en', oneStory), sources).join()).toMatch(/3-5 "###" stories/);
+  it('enforces the length and refuses headings', () => {
+    expect(codeProblems('en', draft('en', 'Too short [s1].'), sources, words).join()).toMatch(/must be 120-250 words/);
+    expect(codeProblems('en', draft('en', goodBody('en') + ' word'.repeat(200)), sources, words).join()).toMatch(/must be 120-250 words/);
+    expect(codeProblems('en', draft('en', '## This week\n\n' + goodBody('en')), sources, words).join()).toMatch(/no headings/);
+    expect(wordCount('One two [s1] three.')).toBe(3);
+    expect(wordCount('Claim [s1] .')).toBe(2); // counted like the site build
+  });
+  it('flags "real" used more than once', () => {
+    expect(codeProblems('pt', draft('pt', goodBody('pt') + ' Um caso real.'), sources, words)).toEqual([]);
+    expect(codeProblems('pt', draft('pt', goodBody('pt') + ' Um caso real, com custos reais.'), sources, words).join()).toMatch(/"real".*2 times/);
+    expect(codeProblems('en', draft('en', goodBody('en') + ' A real case, really.'), sources, words).join()).toMatch(/at most once/);
   });
   it('flags CJK characters leaked into a draft', () => {
-    const leaked = draft('pt', goodBody('pt').replace('Try this.', 'quando pedes a um agente que审核 o trabalho de outro'));
+    const leaked = draft('pt', goodBody('pt').replace('este mês', 'quando pedes a um agente que审核 o trabalho de outro'));
     expect(foreignScript(leaked)[0]).toContain('审核');
-    expect(codeProblems('pt', leaked, sources).join()).toMatch(/CJK.*审核/);
+    expect(codeProblems('pt', leaked, sources, words).join()).toMatch(/CJK.*审核/);
     expect(foreignScript(draft('pt', goodBody('pt') + ' Ação, ecrã, ficheiro — “ok”.'))).toEqual([]);
   });
   it('flags a Sources heading in the body', () => {
-    expect(codeProblems('en', draft('en', goodBody('en') + '\n\n## Sources\n\n- x'), sources).join()).toMatch(/frontmatter/);
+    expect(codeProblems('en', draft('en', goodBody('en') + '\n\n## Sources\n\n- x'), sources, words).join()).toMatch(/frontmatter/);
   });
 });
 
@@ -56,12 +64,12 @@ describe('critic: review loop', () => {
   it('passes on the first round without a rewrite', async () => {
     const critic = sequenceModel([{ verdict: 'pass', notes: [] }]);
     const d = deps(critic);
-    const out = await writeAndReview(d, { ...input, stories: [] }, () => {});
+    const out = await writeAndReview(d, input, () => {});
     // fixture writer output always has valid structure
     expect(out.status).toBe('pass');
     expect(out.rounds).toBe(1);
     expect(critic.doGenerateCalls.length).toBe(1);
-    expect(d.ctx.steps().filter((s) => s.agent === 'writer').length).toBe(2); // en + pt
+    expect(d.ctx.steps().filter((s) => s.agent === 'writer').map((s) => s.lang)).toEqual(['pt', 'en']); // PT written first, not translated
   });
 
   it('allows exactly one rewrite after a fail, and passes notes to the writer', async () => {
@@ -108,12 +116,10 @@ describe('model config', () => {
   });
 });
 
-const pad = '\n\n' + 'Filler sentence for the schema minimum. '.repeat(6);
-
 describe('writer: foreign-script retry', () => {
   it('retries once when the draft contains CJK characters, then returns the clean draft', async () => {
-    const leaked = draft('pt', goodBody('pt').replace('Try this.', 'um agente que审核 o trabalho') + pad);
-    const clean = draft('pt', goodBody('pt') + pad);
+    const leaked = draft('pt', goodBody('pt').replace('este mês', 'um agente que审核 o trabalho'));
+    const clean = draft('pt', goodBody('pt'));
     const writer = sequenceModel([leaked, clean]);
     const ctx = new RunContext(new Store(tmpDir()), '2026-w49', 'draft', true, 2);
     const d = { ctx, models: resolver({ writer }), prices: modelsCfg.prices };
@@ -123,7 +129,7 @@ describe('writer: foreign-script retry', () => {
     expect(ctx.steps().filter((s) => s.agent === 'writer').map((s) => s.note)).toEqual(['draft', 'draft (retry: foreign script)']);
   });
   it('does not retry a clean draft', async () => {
-    const writer = sequenceModel([draft('en', goodBody('en') + pad)]);
+    const writer = sequenceModel([draft('en', goodBody('en'))]);
     const ctx = new RunContext(new Store(tmpDir()), '2026-w49', 'draft', true, 2);
     await write({ ctx, models: resolver({ writer }), prices: modelsCfg.prices }, 'en', input);
     expect(writer.doGenerateCalls.length).toBe(1);

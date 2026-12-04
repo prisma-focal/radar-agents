@@ -26,7 +26,8 @@ async function main() {
   };
   const bot = createBot(process.env.TELEGRAM_BOT_TOKEN!, chatId, deps, {
     editor: cfg.editor,
-    dailyCapUsd: Number(process.env.SECRETARY_DAILY_CAP_USD ?? 0.5),
+    dailyCapEur: Number(process.env.SECRETARY_DAILY_CAP_EUR ?? 0.5),
+    eurPerUsd: cfg.eur_per_usd,
   });
 
   touchHeartbeat();

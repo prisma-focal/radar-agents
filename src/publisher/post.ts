@@ -2,7 +2,8 @@ import YAML from 'yaml';
 import { displayModel } from '../config.ts';
 import type { RunEvent } from '../state.ts';
 import type { Source } from '../agents/researcher.ts';
-import { HEADINGS, type Draft, type Lang } from '../agents/writer.ts';
+import type { Draft, Lang } from '../agents/writer.ts';
+import type { ArticleTag } from '../state.ts';
 import type { Frontmatter } from './checks.ts';
 
 type Step = Extract<RunEvent, { type: 'step' }>;
@@ -55,70 +56,86 @@ export function sanitizeSlugTopic(raw: string): string {
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 5);
-  return words.join('-') || 'weekly';
+  return words.join('-') || 'article';
 }
 
 export const slugFor = (issue: number, topic: string) => `${String(issue).padStart(3, '0')}-${sanitizeSlugTopic(topic)}`;
 
 export type TeamInfo = { roles: Record<string, string>; feeds: number; sources: number; criticRounds: number };
+export type TeamMember = { role: string; model: string; note: string };
 
-/** Footer appended (by code, not the LLM) at the end of the "Behind the scenes" section. */
-export function footer(lang: Lang, team: TeamInfo, mine: { tokens: number; cost: number }, totalMs: number): string {
+/**
+ * The making-of rows for the site's "how this was made" table (code, not LLM), in the post's language.
+ * Tokens, cost and time come from the frontmatter totals; these rows say who did what.
+ */
+export function teamFor(lang: Lang, team: TeamInfo): TeamMember[] {
   const m = (r: string) => displayModel(team.roles[r]);
-  const minutes = Math.max(1, Math.round(totalMs / 60_000));
-  const usd = `$${mine.cost.toFixed(2)}`;
-  const tokens = mine.tokens.toLocaleString(lang === 'pt' ? 'pt-PT' : 'en-US');
-  if (lang === 'pt') {
-    return `*Feito pela equipa de agentes do Radar: o Scout (${m('scout')}) leu ${team.feeds} feeds, o Planner (${m('planner')}) escolheu os temas, o Researcher (${m('researcher')}) recolheu ${team.sources} fontes, o Writer (${m('writer')}) escreveu e o Critic (${m('critic')}) reviu em ${team.criticRounds} ${team.criticRounds === 1 ? 'ronda' : 'rondas'}. Esta versão: ${tokens} tokens, ${usd}. A edição inteira levou ${minutes} min de trabalho dos agentes. Revisto e aprovado por uma pessoa.*`;
-  }
-  return `*Made by the Radar agent team: the Scout (${m('scout')}) read ${team.feeds} feeds, the Planner (${m('planner')}) picked the topics, the Researcher (${m('researcher')}) gathered ${team.sources} sources, the Writer (${m('writer')}) drafted and the Critic (${m('critic')}) reviewed in ${team.criticRounds} ${team.criticRounds === 1 ? 'round' : 'rounds'}. This version: ${tokens} tokens, ${usd}. The whole issue took ${minutes} min of agent time. Reviewed and approved by a person.*`;
-}
-
-/** Put the footer at the end of the Behind-the-scenes section (adding the section if the Writer left it out). */
-export function withFooter(lang: Lang, body: string, foot: string): string {
-  const h = HEADINGS[lang].behind;
-  const b = body.trimEnd();
-  return b.includes(h) ? `${b}\n\n${foot}\n` : `${b}\n\n${h}\n\n${foot}\n`;
+  const n = team.criticRounds;
+  const notes =
+    lang === 'pt'
+      ? {
+          scout: `leu ${team.feeds} feeds`,
+          planner: 'escolheu o tema',
+          researcher: `recolheu ${team.sources} ${team.sources === 1 ? 'fonte' : 'fontes'}`,
+          writer: 'escreveu esta versão',
+          critic: `reviu em ${n} ${n === 1 ? 'ronda' : 'rondas'}`,
+        }
+      : {
+          scout: `read ${team.feeds} feeds`,
+          planner: 'picked the topic',
+          researcher: `gathered ${team.sources} ${team.sources === 1 ? 'source' : 'sources'}`,
+          writer: 'wrote this version',
+          critic: `reviewed in ${n} ${n === 1 ? 'round' : 'rounds'}`,
+        };
+  return (['scout', 'planner', 'researcher', 'writer', 'critic'] as const).map((role) => ({ role, model: m(role), note: notes[role] }));
 }
 
 export function buildPost(args: {
   lang: Lang;
   draft: Draft;
+  tag: ArticleTag;
   issue: number;
   date: string;
   run: string;
   sources: Source[];
   models: string[];
   tokens: number;
-  cost: number;
+  costEur: number;
+  team: TeamMember[];
+  agentMinutes: number;
+  criticRounds: number;
   editor: string;
-  body: string;
 }): string {
   const fm: Frontmatter = {
     title: args.draft.title,
-    tag: 'news',
-    kind: 'issue',
+    tag: args.tag,
+    kind: 'article',
     issue: args.issue,
     date: args.date,
     lang: args.lang,
     summary: args.draft.summary,
     models: args.models,
     tokens: args.tokens,
-    cost: args.cost,
+    cost_eur: args.costEur,
+    team: args.team,
+    agent_minutes: args.agentMinutes,
+    critic_rounds: args.criticRounds,
     editor: args.editor,
     draft: false,
     sources: args.sources.map((s) => ({ id: s.id, title: s.title, url: s.url, fetched: s.fetched })),
     run: args.run,
   };
-  return `---\n${YAML.stringify(fm, { lineWidth: 0 })}---\n\n${args.body.trim()}\n`;
+  return `---\n${YAML.stringify(fm, { lineWidth: 0 })}---\n\n${args.draft.body.trim()}\n`;
 }
 
 export function runRecord(args: {
   run: string;
   issue: number;
   slug: string;
+  topic?: string;
   started: string;
-  budget: number;
+  budgetEur: number;
+  eurPerUsd: number;
   steps: Step[];
   critic: { verdict: string; rounds: number; unresolved: string[] };
   sources: Source[];
@@ -130,16 +147,19 @@ export function runRecord(args: {
     run: args.run,
     issue: args.issue,
     slug: args.slug,
+    topic: args.topic,
     started: args.started,
     finished: new Date().toISOString(),
-    budget_usd: args.budget,
-    total: { tokens: t.total.tokens, cost_usd: round4(t.total.cost) },
+    budget_eur: args.budgetEur,
+    eur_per_usd: args.eurPerUsd,
+    total: { tokens: t.total.tokens, cost_usd: round4(t.total.cost), cost_eur: round4(t.total.cost * args.eurPerUsd) },
     agents: args.steps.map((s) => ({
       agent: s.agent,
       model: displayModel(s.model),
       tokens_in: s.tokens_in,
       tokens_out: s.tokens_out,
       cost_usd: round4(s.cost_usd),
+      stage: s.stage,
       seconds: Math.round(s.ms / 100) / 10,
       lang: s.lang,
     })),
@@ -155,8 +175,8 @@ export function runRecord(args: {
 
 export function prBody(args: {
   critic: { verdict: string; rounds: number; unresolved: string[] };
-  cost: number;
-  budget: number;
+  costEur: number;
+  budgetEur: number;
   sources: Source[];
   failed: { url: string; error: string }[];
   warnings: string[];
@@ -165,7 +185,7 @@ export function prBody(args: {
     `**Critic:** ${args.critic.verdict} after ${args.critic.rounds} round(s)`,
     ...(args.critic.unresolved.length ? ['', 'Unresolved notes:', ...args.critic.unresolved.map((n) => `- ${n}`)] : []),
     '',
-    `**Cost:** $${args.cost.toFixed(4)} of $${args.budget.toFixed(2)} budget`,
+    `**Cost:** €${args.costEur.toFixed(4)} (weekly budget €${args.budgetEur.toFixed(2)})`,
     '',
     '**Sources**',
     '',
@@ -178,8 +198,8 @@ export function prBody(args: {
     '**Review checklist**',
     '',
     '- [ ] Facts match sources',
-    '- [ ] Tone',
-    '- [ ] PT-PT (not PT-BR)',
+    '- [ ] Tone and headline',
+    '- [ ] PT-PT reads natively (not PT-BR, not a literal translation)',
     '- [ ] Links work',
     '',
     '_Opened by the Radar Publisher on Monolith. Edit in this branch, then merge to publish._',

@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { P, STAGES, type Stage, type TopicsFile } from '../state.ts';
+import { P, STAGES, type Stage } from '../state.ts';
+import { byOrder, isOpen, readTopics, updateTopics } from '../topics.ts';
 import { recordDecision, type ControlRequest } from '../records.ts';
 import type { Store } from '../util/store.ts';
 
@@ -61,13 +62,14 @@ export function describe(a: Action): string {
 export function validate(store: Store, a: Action): string | undefined {
   if (a.kind === 'rerun' && !(STAGES as readonly string[]).includes(a.stage)) return `unknown stage ${a.stage}`;
   if (a.kind === 'approve' || a.kind === 'reject' || a.kind === 'reorder') {
-    const t = store.readJson<TopicsFile | null>(P.topics, null);
-    if (!t) return 'there are no topics yet';
-    if (t.drafted) return `topics for ${t.run} were already drafted`;
-    const known = new Set([...t.topics.map((x) => x.id), ...(a.kind === 'reorder' ? [] : ['tip'])]);
+    if (!a.ids.length) return 'no topic ids given';
+    const t = readTopics(store);
+    if (!t.topics.length) return 'there are no topics yet';
+    const known = new Map(t.topics.map((x) => [x.id, x]));
     const bad = a.ids.filter((id) => !known.has(id));
     if (bad.length) return `unknown topic id(s): ${bad.join(', ')}`;
-    if (!a.ids.length) return 'no topic ids given';
+    const done = a.ids.filter((id) => !isOpen(known.get(id)!) && known.get(id)!.draft_status);
+    if (done.length) return `${done.join(', ')} already drafted`;
   }
   return undefined;
 }
@@ -80,25 +82,21 @@ export function execute(store: Store, a: Action, by: string): string {
     case 'approve':
     case 'reject': {
       const status = a.kind === 'approve' ? 'approved' : 'rejected';
-      const t = store.update<TopicsFile | null>(P.topics, null, (cur) => {
-        if (!cur) throw new Error('no topics');
-        for (const x of cur.topics) if (a.ids.includes(x.id)) x.status = status;
-        if (a.ids.includes('tip')) cur.tip.status = status;
-        return cur;
-      })!;
-      const names = a.ids.map((id) => (id === 'tip' ? `tip "${t.tip.title}"` : `${id} "${t.topics.find((x) => x.id === id)?.title}"`));
-      recordDecision(store, `${a.kind === 'approve' ? 'Approved' : 'Rejected'} ${names.join(', ')} (${t.run})`, 'chat', by, now);
+      const t = updateTopics(store, (cur) => {
+        for (const x of cur.topics) if (a.ids.includes(x.id) && !x.draft_status) x.status = status;
+      });
+      const names = a.ids.map((id) => `${id} "${t.topics.find((x) => x.id === id)?.title}"`);
+      recordDecision(store, `${a.kind === 'approve' ? 'Approved' : 'Rejected'} ${names.join(', ')}`, 'chat', by, now);
       return describe(a);
     }
     case 'reorder': {
-      const t = store.update<TopicsFile | null>(P.topics, null, (cur) => {
-        if (!cur) throw new Error('no topics');
-        const rest = [...cur.topics].sort((x, y) => x.order - y.order).filter((x) => !a.ids.includes(x.id));
-        const first = a.ids.map((id) => cur.topics.find((x) => x.id === id)!).filter(Boolean);
+      const t = updateTopics(store, (cur) => {
+        const open = cur.topics.filter(isOpen).sort(byOrder);
+        const first = a.ids.map((id) => open.find((x) => x.id === id)).filter((x) => !!x);
+        const rest = open.filter((x) => !a.ids.includes(x.id));
         [...first, ...rest].forEach((x, i) => (x.order = i + 1));
-        return cur;
-      })!;
-      recordDecision(store, `Reordered topics for ${t.run}: ${[...t.topics].sort((x, y) => x.order - y.order).map((x) => x.id).join(' > ')}`, 'chat', by, now);
+      });
+      recordDecision(store, `Reordered the topic queue: ${t.topics.filter(isOpen).sort(byOrder).map((x) => x.id).join(' > ')}`, 'chat', by, now);
       return describe(a);
     }
     case 'rerun':

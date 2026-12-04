@@ -1,4 +1,6 @@
-import { P, type Decision, type RunEvent, type TopicsFile } from './state.ts';
+import { P, type Decision, type RunEvent } from './state.ts';
+import { byOrder, isOpen, readTopics } from './topics.ts';
+import { loadPipeline, toEur } from './config.ts';
 import type { Store } from './util/store.ts';
 import { isPaused, listDecisions } from './records.ts';
 import { lisbonDate, mondayOf } from './util/time.ts';
@@ -17,22 +19,25 @@ export function runIds(store: Store): string[] {
 
 export const runEvents = (store: Store, run: string) => store.readJsonl<RunEvent>(P.run(run));
 
+const rate = () => ({ eur_per_usd: loadPipeline().eur_per_usd });
+
 export function costs(store: Store, opts: { includeDryRun?: boolean } = {}) {
+  const r = rate();
   const perRun = runIds(store).map((run) => {
     const steps = runEvents(store, run).filter((e): e is Step => e.type === 'step' && (opts.includeDryRun || !e.dry_run));
     const byStage: Record<string, number> = {};
     for (const s of steps) byStage[s.stage] = (byStage[s.stage] ?? 0) + s.cost_usd;
     return {
       run,
-      cost_usd: round(steps.reduce((a, s) => a + s.cost_usd, 0)),
+      cost_eur: toEur(r, steps.reduce((a, s) => a + s.cost_usd, 0)),
       tokens: steps.reduce((a, s) => a + s.tokens_in + s.tokens_out, 0),
-      by_stage: Object.fromEntries(Object.entries(byStage).map(([k, v]) => [k, round(v)])),
+      by_stage_eur: Object.fromEntries(Object.entries(byStage).map(([k, v]) => [k, toEur(r, v)])),
     };
   });
-  return { runs: perRun.slice(-8), total_usd: round(perRun.reduce((a, r) => a + r.cost_usd, 0)) };
+  return { weeks: perRun.slice(-8), total_eur: round(perRun.reduce((a, x) => a + x.cost_eur, 0)) };
 }
 
-/** Spend on steps recorded since `sinceDay` (Lisbon YYYY-MM-DD), across runs. */
+/** Spend in USD on steps recorded since `sinceDay` (Lisbon YYYY-MM-DD), across runs. */
 export function spendSince(store: Store, sinceDay: string): number {
   let t = 0;
   for (const run of runIds(store))
@@ -66,15 +71,16 @@ export function criticNotes(store: Store, run?: string) {
 }
 
 export function topicsView(store: Store) {
-  const t = store.readJson<TopicsFile | null>(P.topics, null);
-  if (!t) return null;
+  const t = readTopics(store);
+  if (!t.topics.length) return null;
+  const queue = t.topics.filter(isOpen).sort(byOrder);
   return {
-    run: t.run,
-    created: t.created,
-    drafted: t.drafted,
-    topics: [...t.topics].sort((a, b) => a.order - b.order),
-    tip: t.tip,
-    pending: t.topics.filter((x) => x.status === 'pending').map((x) => x.id),
+    queue: queue.map(({ id, title, angle, tag, status, created }) => ({ id, title, angle, tag, status, created })),
+    pending: queue.filter((x) => x.status === 'pending').map((x) => x.id),
+    recent: t.topics
+      .filter((x) => x.draft_status)
+      .slice(-5)
+      .map(({ id, title, draft_status, attempted, issue, pr }) => ({ id, title, draft_status, attempted, issue, pr })),
   };
 }
 
@@ -83,9 +89,9 @@ export function statusView(store: Store) {
   const last = recentRuns(store, 1)[0];
   return {
     paused: isPaused(store),
-    topics: t ? { run: t.run, drafted: t.drafted, pending: t.pending, total: t.topics.length } : null,
+    topics: t ? { queued: t.queue.length, pending: t.pending, last_written: t.recent.at(-1) ?? null } : null,
     last_run: last ?? null,
-    spend_this_week_usd: spendSince(store, mondayOf(lisbonDate())),
+    spend_this_week_eur: toEur(rate(), spendSince(store, mondayOf(lisbonDate()))),
     pending_control: store.list('control').filter((f) => f.startsWith('run-')),
   };
 }

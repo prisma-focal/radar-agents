@@ -41,11 +41,17 @@ export const PipelineConfig = z.object({
   radar_agents_repo: z.string(),
   sources_path: z.string(),
   style_paths: z.object({ en: z.string(), pt: z.string() }),
-  spend_cap_usd: z.number().positive(),
+  spend_cap_eur: z.number().positive(),
+  eur_per_usd: z.number().positive(),
   auto_approve_hours: z.number().positive(),
   researcher_max_steps: z.number().int().positive(),
-  stories: z.object({ min: z.number().int(), max: z.number().int() }),
-  topics: z.object({ min: z.number().int(), max: z.number().int() }),
+  queue: z.object({ target: z.number().int().positive(), max_new_per_plan: z.number().int().positive() }),
+  articles: z.object({
+    max_per_week: z.number().int().positive(),
+    min_hours_between: z.number().nonnegative(),
+    max_open_prs: z.number().int().positive(),
+    words: z.object({ min: z.number().int().positive(), max: z.number().int().positive() }),
+  }),
   scout: z.object({ max_items_per_feed: z.number().int(), max_age_days: z.number(), min_score: z.number() }),
   editor: z.string(),
   timezone: z.string(),
@@ -58,10 +64,19 @@ export const loadModels = (raw: unknown = readYaml('models.yaml')) => ModelsConf
 
 export function loadPipeline(raw: unknown = readYaml('pipeline.yaml')): PipelineConfig {
   const cfg = PipelineConfig.parse(raw);
-  const cap = process.env.RADAR_SPEND_CAP_USD;
-  if (cap) cfg.spend_cap_usd = Number(cap);
+  const cap = process.env.RADAR_SPEND_CAP_EUR;
+  if (cap) cfg.spend_cap_eur = Number(cap);
   return cfg;
 }
+
+/** The weekly cap in USD, the currency OpenRouter bills in (the run ledger stays in USD). */
+export const capUsd = (cfg: PipelineConfig) => cfg.spend_cap_eur / cfg.eur_per_usd;
+
+/** USD → EUR at the configured rate, rounded to 4 decimals. */
+export const toEur = (cfg: Pick<PipelineConfig, 'eur_per_usd'>, usd: number) => Math.round(usd * cfg.eur_per_usd * 10_000) / 10_000;
+
+/** "€0.21" */
+export const eur = (cfg: Pick<PipelineConfig, 'eur_per_usd'>, usd: number, digits = 2) => `€${(usd * cfg.eur_per_usd).toFixed(digits)}`;
 
 /** Strip the vendor prefix for the post's `models:` list ("qwen/qwen4-max" → "qwen4-max"), as the contract examples show. */
 export const displayModel = (id: string) => id.replace(/^~/, '').split('/').pop()!.toLowerCase();

@@ -15,11 +15,8 @@ const CHAT = 123456789;
 function seed() {
   const root = tmpDir();
   const topics: TopicsFile = {
-    run: '2026-w49',
-    created: '2026-11-30T11:00:00Z',
-    drafted: false,
-    tip: { title: 'Tip', idea: 'idea', status: 'pending' },
-    topics: [1, 2, 3, 4, 5].map((n) => ({ id: `t${n}`, title: `Topic ${n}`, angle: 'a', why: 'w', urls: [], status: 'pending' as const, order: n })),
+    next_id: 6,
+    topics: [1, 2, 3, 4, 5].map((n) => ({ id: `t${n}`, title: `Topic ${n}`, angle: 'a', why: 'w', urls: [], tag: 'news' as const, status: 'pending' as const, order: n, created: '2026-11-30T11:00:00Z' })),
   };
   new Store(root).writeJson(P.topics, topics);
   return { root, store: secretaryStore(root) };
@@ -91,12 +88,23 @@ describe('secretary: every write needs a confirm button', () => {
     expect(pending.take(q.id, Date.now() + 31 * 60_000)).toBeUndefined();
   });
 
-  it('rejects unknown ids, unknown stages, and changes after drafting', () => {
+  it('rejects unknown ids, unknown stages, and changes to a topic already drafted', () => {
     const { root, store } = seed();
     expect(validate(store, { kind: 'approve', ids: ['t9'] })).toMatch(/unknown/);
     expect(validate(store, { kind: 'rerun', stage: 'publish' as never })).toMatch(/unknown stage/);
-    new Store(root).update<TopicsFile>(P.topics, null as never, (t) => ({ ...t, drafted: true }));
-    expect(validate(store, { kind: 'approve', ids: ['t1'] })).toMatch(/already drafted/);
+    new Store(root).update<TopicsFile>(P.topics, null as never, (t) => {
+      t.topics[0].draft_status = 'pr';
+      return t;
+    });
+    expect(validate(store, { kind: 'approve', ids: ['t1'] })).toMatch(/t1 already drafted/);
+    expect(validate(store, { kind: 'approve', ids: ['t2'] })).toBeUndefined();
+  });
+
+  it('reorders only the open queue', () => {
+    const { store } = seed();
+    execute(store, { kind: 'reorder', ids: ['t4', 't2'] }, 'Nuno');
+    const t = store.readJson<TopicsFile>(P.topics, null as never);
+    expect([...t.topics].sort((a, b) => a.order - b.order).map((x) => x.id)).toEqual(['t4', 't2', 't1', 't3', 't5']);
   });
 
   it('rerun and pause write control files that radar-cron reads', () => {
