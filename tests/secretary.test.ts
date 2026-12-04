@@ -100,6 +100,22 @@ describe('secretary: every write needs a confirm button', () => {
     expect(validate(store, { kind: 'approve', ids: ['t2'] })).toBeUndefined();
   });
 
+  it('requeues a written topic: approved, at the end, attempt cleared', () => {
+    const { root, store } = seed();
+    new Store(root).update<TopicsFile>(P.topics, null as never, (t) => {
+      Object.assign(t.topics[1], { draft_status: 'pr', attempted: '2026-12-01T10:00:00Z', issue: 1 });
+      return t;
+    });
+    expect(validate(store, { kind: 'requeue', ids: ['t1'] })).toMatch(/already in the queue/);
+    expect(validate(store, { kind: 'requeue', ids: ['t2'] })).toBeUndefined();
+    execute(store, { kind: 'requeue', ids: ['t2'] }, 'Nuno');
+    const t2 = store.readJson<TopicsFile>(P.topics, null as never).topics[1];
+    expect(t2).toMatchObject({ status: 'approved', order: 6 });
+    expect(t2.draft_status).toBeUndefined();
+    expect(t2.attempted).toBeUndefined();
+    expect(store.readJsonl<any>(P.decisions).at(-1).decision).toMatch(/Put back in the queue: t2/);
+  });
+
   it('reorders only the open queue', () => {
     const { store } = seed();
     execute(store, { kind: 'reorder', ids: ['t4', 't2'] }, 'Nuno');

@@ -11,6 +11,7 @@ export type Action =
   | { kind: 'approve'; ids: string[] }
   | { kind: 'reject'; ids: string[] }
   | { kind: 'reorder'; ids: string[] }
+  | { kind: 'requeue'; ids: string[] }
   | { kind: 'rerun'; stage: Stage }
   | { kind: 'pause'; reason?: string }
   | { kind: 'resume' };
@@ -49,6 +50,8 @@ export function describe(a: Action): string {
       return `Drop ${a.ids.join(', ')}`;
     case 'reorder':
       return `Reorder topics: ${a.ids.join(' > ')} first`;
+    case 'requeue':
+      return `Put ${a.ids.join(', ')} back in the queue (approved, at the end)`;
     case 'rerun':
       return `Rerun the ${a.stage} stage now`;
     case 'pause':
@@ -61,15 +64,20 @@ export function describe(a: Action): string {
 /** Check an action against current state before proposing it (unknown ids, bad stage…). */
 export function validate(store: Store, a: Action): string | undefined {
   if (a.kind === 'rerun' && !(STAGES as readonly string[]).includes(a.stage)) return `unknown stage ${a.stage}`;
-  if (a.kind === 'approve' || a.kind === 'reject' || a.kind === 'reorder') {
+  if (a.kind === 'approve' || a.kind === 'reject' || a.kind === 'reorder' || a.kind === 'requeue') {
     if (!a.ids.length) return 'no topic ids given';
     const t = readTopics(store);
     if (!t.topics.length) return 'there are no topics yet';
     const known = new Map(t.topics.map((x) => [x.id, x]));
     const bad = a.ids.filter((id) => !known.has(id));
     if (bad.length) return `unknown topic id(s): ${bad.join(', ')}`;
+    if (a.kind === 'requeue') {
+      const open = a.ids.filter((id) => isOpen(known.get(id)!));
+      if (open.length) return `${open.join(', ')} ${open.length === 1 ? 'is' : 'are'} already in the queue`;
+      return undefined;
+    }
     const done = a.ids.filter((id) => !isOpen(known.get(id)!) && known.get(id)!.draft_status);
-    if (done.length) return `${done.join(', ')} already drafted`;
+    if (done.length) return `${done.join(', ')} already drafted (use requeue to write it again)`;
   }
   return undefined;
 }
@@ -97,6 +105,25 @@ export function execute(store: Store, a: Action, by: string): string {
         [...first, ...rest].forEach((x, i) => (x.order = i + 1));
       });
       recordDecision(store, `Reordered the topic queue: ${t.topics.filter(isOpen).sort(byOrder).map((x) => x.id).join(' > ')}`, 'chat', by, now);
+      return describe(a);
+    }
+    case 'requeue': {
+      // A written, killed, failed or rejected topic goes back to the end of the queue, approved, as if new.
+      const t = updateTopics(store, (cur) => {
+        let last = Math.max(0, ...cur.topics.filter(isOpen).map((x) => x.order));
+        for (const id of a.ids) {
+          const x = cur.topics.find((y) => y.id === id);
+          if (!x || isOpen(x)) continue;
+          delete x.draft_status;
+          delete x.attempted;
+          delete x.issue;
+          delete x.pr;
+          x.status = 'approved';
+          x.order = ++last;
+        }
+      });
+      const names = a.ids.map((id) => `${id} "${t.topics.find((x) => x.id === id)?.title}"`);
+      recordDecision(store, `Put back in the queue: ${names.join(', ')}`, 'chat', by, now);
       return describe(a);
     }
     case 'rerun':
