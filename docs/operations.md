@@ -32,6 +32,7 @@ and `docs/radar/workflow.md`.
 | Writer | `qwen/qwen4-max` | Writes one 120-250 word article, PT-PT first and then EN, each written natively from the source pack (not translated), in your voice, every claim cited `[sN]`. |
 | Critic | `deepseek/deepseek-v4-pro` | Code checks (citations, length, no headings, "real" used at most once, no CJK) + LLM pass/fail with notes, including literal-translation Portuguese. One rewrite; a second fail kills the draft. |
 | Publisher | plain code | Frontmatter per the contract (`kind: article`, `cost_eur`, the `team` table data), site checks, branch `radar/NNN`, PR. |
+| Reviser | `qwen/qwen4-max` | Applies your review comments on an open `radar/NNN` PR (see below). |
 | Secretary | `deepseek/deepseek-v4.1-flash` | The Telegram bot. |
 
 Change models in [`config/models.yaml`](../config/models.yaml). The loader refuses a writer and critic from the same
@@ -108,6 +109,7 @@ Radar has no publishing calendar: jobs run often and the limits in `config/pipel
 | daily 05:30 | `radar scout` |
 | daily 11:00 | `radar plan`: tops the queue up to `queue.target` open topics (a no-op when full); new topics go to Telegram |
 | every 2h, 11:30–21:30 | `radar draft`: auto-approves topics pending for 72h, then writes **one** article if the pacing limits allow |
+| every 15 min, 07:00–23:45 | `radar revise`: applies your PR review comments (see Reviewing a PR) |
 | Fri 18:00 | `radar digest` (Telegram, under 10 lines) |
 | Fri 18:05 | `radar decisions-commit` (`DECISIONS.md` in this repo) |
 
@@ -118,6 +120,24 @@ A failed or killed topic leaves the queue; the next run moves on to the next app
 Manual runs: `docker compose run --rm radar-cron radar <scout|plan|draft> [--dry-run] [--force]`.
 `--force` plans even when the queue is full, or drafts now ignoring the pacing limits (and, with nothing approved, retries the last failed topic). A rerun from chat always uses `--force`.
 Other commands: `radar status`, `radar costs`, `radar digest --dry-run` (prints), `radar decisions-commit --dry-run`.
+
+## Reviewing a PR
+
+Review the PR on GitHub as usual: comment on a line ("corta esta frase", "proponho: …") or leave a general comment.
+You don't edit the files yourself. Once you've stopped commenting for `revise.quiet_minutes` (15 min), the Reviser:
+
+1. reads every new comment from the logins in `editor_github`, plus both article files and their sources (re-fetched);
+2. applies them in one call: your proposed wording almost verbatim, content changes in both languages, cuts made
+   cleanly. It never adds a fact the sources don't support, even if a comment states it: it says so in its reply;
+3. runs the same checks as the Publisher (citations, 120-250 words, no headings, the site's rules), with one retry;
+4. pushes one commit to the PR branch (never forced, never `main`) and replies to each comment, starting with
+   "🤖 **Radar Reviser:**". The replies use the publisher token, so on GitHub they show that token's owner;
+5. adds its tokens and cost to the article's disclosure and a `reviser` row to the making-of table;
+6. keeps each comment in `data/editor-feedback.jsonl`. The Writer sees the latest `editor_lessons` (12) of them as
+   lessons when it drafts the next article.
+
+If the checks still fail, nothing is committed: it explains on the PR and notifies you. Comment again, or edit by hand.
+Replying to one of its replies with a new instruction counts as a new comment. Merge when you're happy.
 
 ## Telegram
 
@@ -144,6 +164,7 @@ Push notifications: new topics, PR opened, run failed or draft killed, spend cap
 | `runs/<run>.jsonl` | cron | Every step: agent, model, lang, tokens in/out, cost, ms; plus stage start/end/fail and critic verdicts. `<run>` = ISO week, e.g. `2026-w49`. |
 | `drafts/<run>/` | cron | Drafts, source pack and critic history for inspection |
 | `decisions.jsonl` | cron + secretary | `{date, decision, source, by}`. Sources: `pipeline` (auto-approvals, killed drafts, spend-cap stops) and `chat` (your approvals/rejections, `decision:` messages, pause/rerun) |
+| `editor-feedback.jsonl` | cron | Every review comment the Reviser applied: the line, your comment. The Writer's lessons. |
 | `interventions.jsonl` | cron | Human interventions (reruns, pause/resume). The Publisher copies it to `radar-runs/interventions.jsonl` in each PR for an occasional follow-up post. |
 | `notifications.jsonl` | cron | Outbox. The secretary delivers it, so radar-cron never holds the bot token. |
 | `control/` | secretary | `paused`, `run-<stage>`, the secretary's delivery cursor |

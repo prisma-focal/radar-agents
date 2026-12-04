@@ -20,6 +20,10 @@
 # Draft: every two hours in the day. Writes at most ONE article per run, and only when the pacing limits allow.
 30    11-21/2 *  *   *    radar draft
 
+# Reviser: every 15 minutes in the day. Applies your review comments on open radar/NNN PRs once you've
+# stopped commenting for revise.quiet_minutes. A no-op (no LLM call) when there's nothing new.
+*/15  7-23   *   *   *    radar revise
+
 # Weekly digest to Telegram, then DECISIONS.md committed to prisma-focal/radar-agents.
 0     18     *   *   5    radar digest
 5     18     *   *   5    radar decisions-commit

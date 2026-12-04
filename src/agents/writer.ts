@@ -19,6 +19,8 @@ export type WriterInput = {
   sources: Source[];
   style: Record<Lang, string>;
   words: { min: number; max: number };
+  /** The editor's recent review comments on earlier articles. */
+  lessons?: string[];
 };
 
 const LANGUAGE: Record<Lang, string> = {
@@ -29,7 +31,7 @@ const LANGUAGE: Record<Lang, string> = {
   en: 'Plain, idiomatic international English, written from the sources (not translated from the Portuguese).',
 };
 
-export function writerSystem(lang: Lang, style: string, words: { min: number; max: number }): string {
+export function writerSystem(lang: Lang, style: string, words: { min: number; max: number }, lessons: string[] = []): string {
   return `You are the Writer of "Radar", Prisma Focal's feed of short articles about what AI changes at work for normal small teams.
 Write in ${LANGUAGE[lang]}
 
@@ -49,6 +51,11 @@ CITATIONS — mandatory:
 - Use only ids that exist in the source pack. Never write a Sources/Fontes section (the site renders sources).
 - Costs, token counts and who made the article are added by code; don't mention them.
 
+- Comparisons are explicit and fair: say what is compared with what, and how (e.g. "ao nível do X, um modelo muito maior, e chega a ultrapassá-lo em algumas tarefas").
+- No vague abstractions ("muda a conversa sobre…"): state the trade-off plainly, in one sentence.
+- Every sentence must follow from the one before. If a sentence needs context the article doesn't give ("é aí que se ganha margem"), cut it.
+- PT-PT: use "cloud", not "nuvem". Address readers consistently in one form throughout.
+${lessons.length ? `\nTHE EDITOR'S PAST CORRECTIONS on earlier articles (learn from them; don't repeat these mistakes):\n${lessons.map((l) => `- ${l}`).join('\n')}\n` : ''}
 STYLE SAMPLE (voice only; do not copy its content):
 """
 ${style.slice(0, 4000)}
@@ -84,7 +91,7 @@ export function foreignScript(d: Draft): string[] {
  * The retry doesn't use up the Critic's single rewrite; if it still leaks, codeProblems() fails the draft.
  */
 export async function write(deps: Deps, lang: Lang, input: WriterInput, revision?: { previous: Draft; notes: string[] }): Promise<Draft> {
-  const system = writerSystem(lang, input.style[lang], input.words);
+  const system = writerSystem(lang, input.style[lang], input.words, input.lessons);
   const prompt = writerPrompt(input, revision);
   const note = revision ? 'rewrite' : 'draft';
   const draft = await callObject(deps, 'writer', { schema: Draft, system, prompt, lang, note });

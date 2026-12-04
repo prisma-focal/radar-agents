@@ -9,6 +9,7 @@ import { fixtureFetcher } from './stages/inputs.ts';
 import { scout, scoutRunId } from './stages/scout.ts';
 import { plan } from './stages/plan.ts';
 import { draft } from './stages/draft.ts';
+import { revise } from './stages/revise.ts';
 import type { StageEnv } from './stages/env.ts';
 import { RunContext, SpendCapExceeded } from './run.ts';
 import { P, STAGES, type Stage } from './state.ts';
@@ -21,13 +22,13 @@ import { decisionsThisWeek, spendSince, statusView, topicsView, costs } from './
 
 const USAGE = `radar <command> [--dry-run] [--fixtures] [--force]
 
-Stages:     scout | plan | draft
+Stages:     scout | plan | draft | revise
 Scheduled:  tick (control files, every minute) | digest | decisions-commit
 Info:       status | costs
 
 --dry-run   no PR, no notifications, no GitHub writes; state goes to data/dry-run/
 --fixtures  canned models + fixture feeds/pages (default for --dry-run when OPENROUTER_API_KEY is unset)
---force     plan even when the queue is full / draft now, ignoring the pacing limits`;
+--force     plan even when the queue is full / draft now, ignoring the pacing limits / revise without the quiet period`;
 
 type Flags = { dryRun: boolean; fixtures: boolean; force: boolean };
 
@@ -97,7 +98,7 @@ export async function runStage(stage: Stage, flags: Flags): Promise<number> {
   ctx.event({ type: 'stage_start', info: { fixtures: flags.fixtures, force: flags.force } });
   log.info('stage start', { stage, run, dryRun: flags.dryRun, fixtures: flags.fixtures });
   try {
-    const fn = { scout, plan, draft }[stage];
+    const fn = { scout, plan, draft, revise }[stage];
     const result = await fn(env);
     ctx.event({ type: 'stage_end', info: result as Record<string, unknown> });
     log.info('stage end', { stage, run, result });

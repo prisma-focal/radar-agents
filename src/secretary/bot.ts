@@ -94,7 +94,7 @@ export async function deliverNotifications(deps: Pick<SecretaryDeps, 'store'>, s
   }
   let sent = 0;
   for (const n of all.slice(cursor.count)) {
-    const icon = { topics_ready: '📋', pr_opened: '🔀', run_failed: '❌', spend_cap: '💸', digest: '🗓', feed_suggestions: '📡', info: 'ℹ️' }[n.kind];
+    const icon = { topics_ready: '📋', pr_opened: '🔀', revised: '✏️', run_failed: '❌', spend_cap: '💸', digest: '🗓', feed_suggestions: '📡', info: 'ℹ️' }[n.kind];
     await send(`${icon} ${n.text}`.slice(0, 4000));
     sent++;
     deps.store.writeJson(P.secretaryCursor, { count: cursor.count + sent });

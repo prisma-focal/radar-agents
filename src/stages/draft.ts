@@ -11,6 +11,7 @@ import { runEvents, runIds } from '../views.ts';
 import { currentRunId, lisbonDate, mondayOf } from '../util/time.ts';
 import { errMsg, log } from '../util/log.ts';
 import { depsFor, type StageEnv } from './env.ts';
+import { editorLessons } from './revise.ts';
 import { loadFeeds, loadStyle } from './inputs.ts';
 
 type Step = Extract<RunEvent, { type: 'step' }>;
@@ -129,7 +130,7 @@ export async function draft(env: StageEnv): Promise<DraftResult> {
     writerStarted = true;
     const outcome = await writeAndReview(
       deps,
-      { topic, notes, sources: pack.sources, style, words: env.cfg.articles.words },
+      { topic, notes, sources: pack.sources, style, words: env.cfg.articles.words, lessons: editorLessons(env, env.cfg.editor_lessons) },
       (round, v) => deps.ctx.event({ type: 'critic', round, verdict: v.verdict, notes: v.notes }),
     );
     const dir = `${P.drafts(run)}/${topic.id}`;

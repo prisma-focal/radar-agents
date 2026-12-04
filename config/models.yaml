@@ -7,6 +7,7 @@ roles:
   researcher: deepseek/deepseek-v4-pro
   writer: qwen/qwen4-max
   critic: deepseek/deepseek-v4-pro
+  reviser: qwen/qwen4-max      # applies the editor's PR review comments
   secretary: deepseek/deepseek-v4.1-flash
 
 # Fallback USD prices per 1M tokens, used only when OpenRouter's response carries no cost
