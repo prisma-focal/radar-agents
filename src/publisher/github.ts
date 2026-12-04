@@ -2,6 +2,19 @@
 
 export type FetchLike = (url: string, init?: RequestInit) => Promise<Response>;
 
+export type ReviewComment = {
+  id: number;
+  body: string;
+  path: string;
+  line: number | null;
+  original_line: number | null;
+  diff_hunk: string;
+  created_at: string;
+  user: { login: string };
+  in_reply_to_id?: number;
+};
+export type IssueComment = { id: number; body: string; created_at: string; user: { login: string } };
+
 export class GitHub {
   constructor(
     private readonly token: string,
@@ -66,6 +79,44 @@ export class GitHub {
     return commit.sha;
   }
 
+  /** One commit with these files on top of an EXISTING radar/NNN branch (the reviser's edits to an open Radar PR). */
+  async commitToBranch(repo: string, branch: string, files: { path: string; content: string }[], message: string) {
+    if (!/^radar\/\d{3}$/.test(branch)) throw new Error(`refusing to commit to ${branch}: only radar/NNN branches`);
+    const head = await this.branchSha(repo, branch);
+    if (!head) throw new Error(`branch ${branch} not found`);
+    const headCommit = await this.req<{ tree: { sha: string } }>('GET', `/repos/${repo}/git/commits/${head}`);
+    const tree = await this.req<{ sha: string }>('POST', `/repos/${repo}/git/trees`, {
+      base_tree: headCommit.tree.sha,
+      tree: files.map((f) => ({ path: f.path, mode: '100644', type: 'blob', content: f.content })),
+    });
+    const commit = await this.req<{ sha: string }>('POST', `/repos/${repo}/git/commits`, { message, tree: tree.sha, parents: [head] });
+    // Not forced: if someone pushed meanwhile, this fails instead of overwriting their commit.
+    await this.req('PATCH', `/repos/${repo}/git/refs/heads/${branch}`, { sha: commit.sha, force: false });
+    return commit.sha;
+  }
+
+  listPRFiles(repo: string, pr: number) {
+    return this.req<{ filename: string; status: string }[]>('GET', `/repos/${repo}/pulls/${pr}/files?per_page=100`);
+  }
+
+  /** Inline review comments on a PR. */
+  listReviewComments(repo: string, pr: number) {
+    return this.req<ReviewComment[]>('GET', `/repos/${repo}/pulls/${pr}/comments?per_page=100`);
+  }
+
+  /** Top-level conversation comments on a PR. */
+  listIssueComments(repo: string, pr: number) {
+    return this.req<IssueComment[]>('GET', `/repos/${repo}/issues/${pr}/comments?per_page=100`);
+  }
+
+  replyToReviewComment(repo: string, pr: number, commentId: number, body: string) {
+    return this.req<{ id: number }>('POST', `/repos/${repo}/pulls/${pr}/comments/${commentId}/replies`, { body });
+  }
+
+  commentOnPR(repo: string, pr: number, body: string) {
+    return this.req<{ id: number }>('POST', `/repos/${repo}/issues/${pr}/comments`, { body });
+  }
+
   openPR(repo: string, head: string, base: string, title: string, body: string) {
     return this.req<{ number: number; html_url: string }>('POST', `/repos/${repo}/pulls`, { head, base, title, body });
   }
@@ -75,7 +126,7 @@ export class GitHub {
   }
 
   listPRs(repo: string, state: 'open' | 'closed' | 'all' = 'open') {
-    return this.req<{ number: number; title: string; html_url: string; head: { ref: string }; merged_at: string | null; created_at: string }[]>(
+    return this.req<{ number: number; title: string; html_url: string; head: { ref: string }; merged_at: string | null; created_at: string; updated_at: string }[]>(
       'GET',
       `/repos/${repo}/pulls?state=${state}&per_page=30&sort=updated&direction=desc`,
     );

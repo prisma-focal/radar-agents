@@ -37,7 +37,9 @@ flowchart LR
     C -->|one rewrite| W
     C -->|pass| PB[Publisher]
     PB --> PR[🔀 One PR per article<br/>on the website]
-    PR -->|👤 review + merge| L[🌐 Live on prismafocal.pt]
+    PR -->|👤 review comments| RV[Reviser]
+    RV -->|commit + replies| PR
+    PR -->|👤 merge| L[🌐 Live on prismafocal.pt]
 ```
 
 1. **Scout** reads a curated list of feeds every day, removes duplicates and scores what's new.
@@ -46,6 +48,7 @@ flowchart LR
 4. **Writer** writes a 120-250 word article, Portuguese first, then English, each from the sources (not a translation), citing every claim.
 5. **Critic** checks the draft with a model from a _different_ family. It gets one rewrite; a second fail drops the draft.
 6. **Publisher** (plain code, no LLM) runs the website's build checks and opens a pull request.
+7. **Reviser** reads the editor's review comments on that pull request and applies them: one commit, one reply per comment. Each comment is also kept as a lesson the Writer sees next time.
 
 There's no weekly issue and no fixed calendar. Drafting runs often, and simple limits (a gap between articles, a
 weekly maximum, no pile-up of unreviewed PRs) set the pace.
@@ -63,6 +66,7 @@ Every change it proposes needs a tap on **Confirm**.
 | ✍️ Writer | `qwen/qwen4-max` | Writes PT-PT and EN natively, every claim cited |
 | 🧐 Critic | `deepseek/deepseek-v4-pro` | Pass/fail review with notes |
 | 📦 Publisher | plain code | Cost in euros, making-of table, site checks, pull request |
+| ✏️ Reviser | `qwen/qwen4-max` | Applies the editor's PR review comments |
 | 💬 Secretary | `deepseek/deepseek-v4.1-flash` | The Telegram assistant |
 
 Models are set in [`config/models.yaml`](config/models.yaml). The config loader refuses a Writer and Critic from the

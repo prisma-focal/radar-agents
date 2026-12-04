@@ -24,4 +24,9 @@ scout:
   max_age_days: 10        # also how long a candidate stays eligible for planning
   min_score: 5            # 0-10; below this a candidate is kept in the ledger but not offered to the Planner
 editor: Nuno
+editor_github: [prisma-focal]   # the Reviser applies review comments from these GitHub logins on open radar/NNN PRs
+revise:
+  quiet_minutes: 15       # wait until the editor has stopped commenting for this long, then apply everything at once
+  max_comments: 20        # per PR per run
+editor_lessons: 12        # how many of the editor's past corrections the Writer sees as lessons
 timezone: Europe/Lisbon

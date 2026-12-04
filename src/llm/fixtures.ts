@@ -122,6 +122,18 @@ function writer(system: string, user: string): Result {
   );
 }
 
+/** Echoes the articles back unchanged with a reply per comment (fixture mode only). */
+function reviser(user: string): Result {
+  const ids = [...user.matchAll(/^\[#(\d+)\]/gm)].map((m) => Number(m[1]));
+  const block = (name: string) => user.split(`=== ${name}`)[1] ?? '';
+  const art = (b: string) => ({
+    title: /TITLE: (.*)/.exec(b)?.[1] ?? 'Title',
+    summary: /SUMMARY: (.*)/.exec(b)?.[1] ?? 'Summary line.',
+    body: (/BODY:\n([\s\S]*?)(?:\n\n=== |\n\nSOURCES:)/.exec(b)?.[1] ?? '').trim(),
+  });
+  return textResult(JSON.stringify({ pt: art(block('PORTUGUÊS')), en: art(block('ENGLISH')), replies: ids.map((id) => ({ id, reply: 'Feito (fixture).' })) }), 4000, 900);
+}
+
 const critic = (): Result => textResult(JSON.stringify({ verdict: 'pass', notes: [] }), 9000, 80);
 
 export function fixtureModel(role: Role, modelId: string) {
@@ -141,6 +153,8 @@ export function fixtureModel(role: Role, modelId: string) {
           return writer(system, user);
         case 'critic':
           return critic();
+        case 'reviser':
+          return reviser(user);
         default:
           return textResult('Fixture mode: the secretary has no canned answers.');
       }

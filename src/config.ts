@@ -9,7 +9,7 @@ export const CONFIG_DIR = process.env.RADAR_CONFIG_DIR ?? path.join(APP_ROOT, 'c
 export const DATA_DIR = process.env.RADAR_DATA_DIR ?? path.join(APP_ROOT, 'data');
 export const FIXTURES_DIR = path.join(APP_ROOT, 'fixtures');
 
-export const ROLES = ['scout', 'planner', 'researcher', 'writer', 'critic', 'secretary'] as const;
+export const ROLES = ['scout', 'planner', 'researcher', 'writer', 'critic', 'reviser', 'secretary'] as const;
 export type Role = (typeof ROLES)[number];
 
 const modelId = z.string().regex(/^[a-z0-9][a-z0-9._:/~-]*$/, 'OpenRouter ids are lower-case, e.g. deepseek/deepseek-v4-pro');
@@ -54,6 +54,10 @@ export const PipelineConfig = z.object({
   }),
   scout: z.object({ max_items_per_feed: z.number().int(), max_age_days: z.number(), min_score: z.number() }),
   editor: z.string(),
+  /** GitHub logins whose comments on a Radar PR the Reviser applies. */
+  editor_github: z.array(z.string()).min(1),
+  revise: z.object({ quiet_minutes: z.number().nonnegative(), max_comments: z.number().int().positive() }),
+  editor_lessons: z.number().int().nonnegative(),
   timezone: z.string(),
 });
 export type PipelineConfig = z.infer<typeof PipelineConfig>;

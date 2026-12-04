@@ -18,6 +18,8 @@ export const P = {
   secretaryCursor: 'control/secretary-cursor.json',
   controlSeen: 'state/control-seen.json',
   issueState: 'state/issues.json',
+  reviseState: 'state/revise.json',
+  editorFeedback: 'editor-feedback.jsonl',
 } as const;
 
 export const Candidate = z.object({
@@ -72,7 +74,7 @@ export type Decision = { date: string; decision: string; source: 'pipeline' | 'c
 export type Notification = {
   id: string;
   ts: string;
-  kind: 'topics_ready' | 'pr_opened' | 'run_failed' | 'spend_cap' | 'digest' | 'feed_suggestions' | 'info';
+  kind: 'topics_ready' | 'pr_opened' | 'revised' | 'run_failed' | 'spend_cap' | 'digest' | 'feed_suggestions' | 'info';
   text: string;
 };
 
@@ -98,5 +100,5 @@ export type RunEvent =
   | { type: 'stage_fail'; ts: string; run: string; stage: string; dry_run: boolean; error: string; reason?: string }
   | { type: 'critic'; ts: string; run: string; stage: string; dry_run: boolean; round: number; verdict: 'pass' | 'fail'; notes: string[] };
 
-export const STAGES = ['scout', 'plan', 'draft'] as const;
+export const STAGES = ['scout', 'plan', 'draft', 'revise'] as const;
 export type Stage = (typeof STAGES)[number];
