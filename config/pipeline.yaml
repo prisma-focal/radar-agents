@@ -9,7 +9,7 @@ style_paths:
 
 spend_cap_eur: 3          # per ISO week: every scout, plan and draft that week together; abort if exceeded
 eur_per_usd: 0.91         # OpenRouter bills in USD; costs are shown, capped and published in EUR at this rate (ECB, 17 Nov 2026: 1 EUR = 1.0989 USD)
-auto_approve_hours: 24    # a topic still pending after this is auto-approved
+auto_approve_hours: 72    # a topic still pending after this is auto-approved
 researcher_max_steps: 6   # per article
 queue:
   target: 4               # the Planner tops up pending + approved topics to this many

@@ -13,7 +13,7 @@ and `docs/radar/workflow.md`.
 ```
            radar-cron (supercronic, holds the publisher token)                    radar-secretary (Telegram, read-only token)
  ┌──────────────────────────────────────────────────────────────────┐          ┌───────────────────────────────────────────┐
- │ scout (daily) → plan (daily, tops up queue) ─24h─► draft (2-hourly) │          │ answers only TELEGRAM_CHAT_ID             │
+ │ scout (daily) → plan (daily, tops up queue) ─72h─► draft (2-hourly) │          │ answers only TELEGRAM_CHAT_ID             │
  │                    one topic per run ├ Researcher  fetch_url ≤6  │  data/   │ read tools: status, costs, topics, critic │
  │                                    ├ Writer      PT-PT, then EN  │◄────────►│   notes, runs, decisions, open PRs        │
  │                                    ├ Critic      1 rewrite max   │  shared  │ write tools → Confirm button → topics,    │
@@ -107,7 +107,7 @@ Radar has no publishing calendar: jobs run often and the limits in `config/pipel
 | every minute | `radar tick`: rerun requests and pause/resume from the secretary |
 | daily 05:30 | `radar scout` |
 | daily 11:00 | `radar plan`: tops the queue up to `queue.target` open topics (a no-op when full); new topics go to Telegram |
-| every 2h, 11:30–21:30 | `radar draft`: auto-approves topics pending for 24h, then writes **one** article if the pacing limits allow |
+| every 2h, 11:30–21:30 | `radar draft`: auto-approves topics pending for 72h, then writes **one** article if the pacing limits allow |
 | Fri 18:00 | `radar digest` (Telegram, under 10 lines) |
 | Fri 18:05 | `radar decisions-commit` (`DECISIONS.md` in this repo) |
 

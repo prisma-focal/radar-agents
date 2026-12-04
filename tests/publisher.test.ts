@@ -170,14 +170,14 @@ describe('publisher: draft stage end to end (fixtures)', () => {
     expect(gh.calls.filter((c) => c.method !== 'GET')).toEqual([]);
   });
 
-  it('real run waits for approval inside the 24h window, then auto-approves and opens one PR per article', async () => {
+  it('real run waits for approval inside the 72h window, then auto-approves and opens one PR per article', async () => {
     const gh = fakeGitHub();
     let now = new Date('2026-12-01T12:00:00Z');
     const env = await planned({ dryRun: false, gh: new GitHub('t', gh.fetchImpl), now: () => now });
     expect(readTopics(env.store).topics.map((t) => t.id)).toEqual(['t1', 't2', 't3']); // queue.max_new_per_plan
-    now = new Date('2026-12-02T06:00:00Z'); // 18h later
+    now = new Date('2026-12-04T06:00:00Z'); // 66h later
     expect((await draft(env)).status).toBe('waiting');
-    now = new Date('2026-12-02T12:30:00Z'); // 24.5h later
+    now = new Date('2026-12-04T12:30:00Z'); // 72.5h later
     const res = await draft(env);
     expect(res).toMatchObject({ status: 'pr', topic: 't1', branch: 'radar/001' });
     const decisions = env.store.readJsonl<{ decision: string; source: string }>(P.decisions);
@@ -192,7 +192,7 @@ describe('publisher: draft stage end to end (fixtures)', () => {
     const again = await draft(env);
     expect(again).toMatchObject({ status: 'skipped' });
     if (again.status === 'skipped') expect(again.reason).toMatch(/minimum gap/);
-    now = new Date('2026-12-03T10:00:00Z');
+    now = new Date('2026-12-05T10:00:00Z');
     expect(await draft(env)).toMatchObject({ status: 'pr', topic: 't2' });
   });
 
@@ -226,7 +226,7 @@ describe('publisher: draft stage end to end (fixtures)', () => {
     const gh = fakeGitHub();
     let now = new Date('2026-12-01T12:00:00Z');
     const env = await planned({ dryRun: false, gh: new GitHub('t', gh.fetchImpl), now: () => now });
-    now = new Date('2026-12-02T13:00:00Z');
+    now = new Date('2026-12-04T13:00:00Z');
     env.cfg.spend_cap_eur = 0.008; // scout+plan already spent ~0.005 EUR; the first researcher steps cross it
     await expect(draft(env)).rejects.toBeInstanceOf(SpendCapExceeded);
     const issue = gh.calls.find((c) => c.method === 'POST' && c.path.endsWith('/issues'));
