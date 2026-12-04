@@ -122,7 +122,7 @@ Other commands: `radar status`, `radar costs`, `radar digest --dry-run` (prints)
 ## Telegram
 
 Talk to it normally ("what's pending?", "how much did this week cost?", "what did the critic say?", "approve t1 t3
-t4", "drop t2", "move t5 to the top", "rerun the draft", "pause, I'm on holiday"). Every change comes back as a
+t4", "drop t2", "move t5 to the top", "put t3 back in the queue", "rerun the draft", "pause, I'm on holiday"). Every change comes back as a
 **Confirm / Cancel** button. Nothing is written until you press Confirm, and a button expires after 30 minutes.
 
 | Command | |

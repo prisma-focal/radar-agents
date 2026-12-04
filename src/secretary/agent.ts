@@ -69,6 +69,11 @@ export function buildTools(deps: SecretaryDeps, proposed: Pending[]) {
       inputSchema: z.object({ ids: z.array(z.string()).min(1) }),
       execute: async ({ ids }) => propose({ kind: 'reorder', ids }),
     }),
+    propose_requeue_topics: tool({
+      description: 'Propose putting topics that were already written, killed, failed or rejected back in the queue (approved, at the end), so they get written again as articles',
+      inputSchema: z.object({ ids }),
+      execute: async ({ ids }) => propose({ kind: 'requeue', ids }),
+    }),
     propose_rerun_stage: tool({
       description: 'Propose rerunning a pipeline stage now',
       inputSchema: z.object({ stage: z.enum(STAGES) }),
