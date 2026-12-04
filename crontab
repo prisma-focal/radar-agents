@@ -14,7 +14,7 @@
 30    5      *   *   *    radar scout
 
 # Planner: daily at 11:00. Tops the topic queue up (a no-op when it's full). New topics go to Telegram;
-# no reply within 24h = auto-approved.
+# no reply within 72h (auto_approve_hours) = auto-approved.
 0     11     *   *   *    radar plan
 
 # Draft: every two hours in the day. Writes at most ONE article per run, and only when the pacing limits allow.
