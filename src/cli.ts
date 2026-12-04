@@ -1,6 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { DATA_DIR, loadModels, loadPipeline } from './config.ts';
+import { capUsd, DATA_DIR, eur, loadModels, loadPipeline } from './config.ts';
 import { resolveModels } from './llm/models.ts';
 import { GitHub } from './publisher/github.ts';
 import { PublishCheckFailed } from './publisher/publish.ts';
@@ -11,7 +11,7 @@ import { plan } from './stages/plan.ts';
 import { draft } from './stages/draft.ts';
 import type { StageEnv } from './stages/env.ts';
 import { RunContext, SpendCapExceeded } from './run.ts';
-import { P, STAGES, type Stage, type TopicsFile } from './state.ts';
+import { P, STAGES, type Stage } from './state.ts';
 import { decisionsMarkdown, isPaused, notify, pendingRunRequests, recordDecision, recordIntervention, type ControlRequest } from './records.ts';
 import type { Decision } from './state.ts';
 import { Store } from './util/store.ts';
@@ -27,7 +27,7 @@ Info:       status | costs
 
 --dry-run   no PR, no notifications, no GitHub writes; state goes to data/dry-run/
 --fixtures  canned models + fixture feeds/pages (default for --dry-run when OPENROUTER_API_KEY is unset)
---force     replan / redraft even if this run already has topics / a PR`;
+--force     plan even when the queue is full / draft now, ignoring the pacing limits`;
 
 type Flags = { dryRun: boolean; fixtures: boolean; force: boolean };
 
@@ -64,8 +64,7 @@ function buildEnv(flags: Flags): StageEnv {
 
 function runIdFor(stage: Stage, env: StageEnv): string {
   if (stage === 'scout') return scoutRunId(env);
-  if (stage === 'draft') return env.store.readJson<TopicsFile | null>(P.topics, null)?.run ?? currentRunId();
-  return currentRunId();
+  return currentRunId(env.now());
 }
 
 /** Non-blocking per-stage lock: a second copy of the same stage exits instead of waiting. */
@@ -94,7 +93,7 @@ export async function runStage(stage: Stage, flags: Flags): Promise<number> {
   }
   const env = buildEnv(flags);
   const run = runIdFor(stage, env);
-  const ctx = new RunContext(env.store, run, stage, env.dryRun, env.cfg.spend_cap_usd);
+  const ctx = new RunContext(env.store, run, stage, env.dryRun, capUsd(env.cfg));
   ctx.event({ type: 'stage_start', info: { fixtures: flags.fixtures, force: flags.force } });
   log.info('stage start', { stage, run, dryRun: flags.dryRun, fixtures: flags.fixtures });
   try {
@@ -138,7 +137,7 @@ async function tick(): Promise<number> {
       notify(store, 'info', `Rerun of ${stage} skipped: the pipeline is paused.`);
       continue;
     }
-    // A rerun from chat means "do it now": skip the 24h wait and the already-planned guard.
+    // A rerun from chat means "do it now": skip the pacing limits and the full-queue guard.
     rc |= await runStage(stage, { dryRun: false, fixtures: false, force: true });
   }
   return rc;
@@ -165,13 +164,13 @@ async function digest(flags: Flags): Promise<number> {
     }
   }
   const lines = [
-    `Radar weekly digest, week of ${week}`,
+    `Radar digest, week of ${week}`,
     `Decisions: ${decisions.length}`,
     ...decisions.slice(-3).map((d) => `• ${d.decision}`),
-    `Cost this week: $${spendSince(store, week).toFixed(2)} (all time $${costs(store).total_usd.toFixed(2)})`,
-    `Posts published: ${published}`,
+    `Cost this week: ${eur(cfg, spendSince(store, week))} (all time €${costs(store).total_eur.toFixed(2)})`,
+    `Articles merged: ${published}`,
     `Open PRs: ${open}`,
-    `Pending topics: ${t?.pending.length ? t.pending.join(', ') : 'none'}${isPaused(store) ? ' · PIPELINE PAUSED' : ''}`,
+    `Queue: ${t?.queue.length ?? 0} topic(s), pending ${t?.pending.length ? t.pending.join(', ') : 'none'}${isPaused(store) ? ' · PIPELINE PAUSED' : ''}`,
   ];
   const text = lines.slice(0, 9).join('\n');
   if (flags.dryRun) console.log(text);

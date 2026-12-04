@@ -2,6 +2,9 @@
 # DeepSeek's weekday peak 06:00-10:00 is avoided: no LLM stage starts in that window Mon-Fri.
 # Stages exit at once when data/control/paused exists. supercronic never overlaps the same job.
 #
+# Radar has no publishing calendar. These jobs run often and the limits in config/pipeline.yaml
+# (articles.min_hours_between, articles.max_per_week, articles.max_open_prs, queue.target) set the pace.
+#
 # m   h      dom mon dow  command
 
 # Every minute: rerun requests from the secretary (data/control/run-<stage>) + pause/resume log.
@@ -10,13 +13,12 @@
 # Scout: daily, before the peak.
 30    5      *   *   *    radar scout
 
-# Planner: Monday 11:00. Topics go to Telegram; no reply within 24h = auto-approved.
-0     11     *   *   1    radar plan
+# Planner: daily at 11:00. Tops the topic queue up (a no-op when it's full). New topics go to Telegram;
+# no reply within 24h = auto-approved.
+0     11     *   *   *    radar plan
 
-# Draft: Tuesday 11:30 (24.5h after planning). Hourly retries until Wednesday evening cover the case
-# where planning ran late; they are no-ops once a PR is open or an attempt was killed/failed.
-30    11-23  *   *   2    radar draft
-30    10-20  *   *   3    radar draft
+# Draft: every two hours in the day. Writes at most ONE article per run, and only when the pacing limits allow.
+30    11-21/2 *  *   *    radar draft
 
 # Weekly digest to Telegram, then DECISIONS.md committed to prisma-focal/radar-agents.
 0     18     *   *   5    radar digest

@@ -1,4 +1,4 @@
-import type { ModelsConfig, PipelineConfig } from '../config.ts';
+import { capUsd, type ModelsConfig, type PipelineConfig } from '../config.ts';
 import type { ModelResolver } from '../llm/models.ts';
 import type { Deps } from '../llm/call.ts';
 import type { GitHub } from '../publisher/github.ts';
@@ -22,5 +22,5 @@ export type StageEnv = {
 };
 
 export function depsFor(env: StageEnv, run: string, stage: string): Deps {
-  return { ctx: new RunContext(env.store, run, stage, env.dryRun, env.cfg.spend_cap_usd), models: env.models, prices: env.modelsCfg.prices };
+  return { ctx: new RunContext(env.store, run, stage, env.dryRun, capUsd(env.cfg)), models: env.models, prices: env.modelsCfg.prices };
 }

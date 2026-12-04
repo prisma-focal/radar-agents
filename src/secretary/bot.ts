@@ -25,10 +25,10 @@ export function handleDecisionMessage(deps: Pick<SecretaryDeps, 'store'>, text: 
   return `Logged: ${m[1].trim()}`;
 }
 
-export function createBot(token: string, chatId: number, deps: SecretaryDeps, opts: { editor: string; dailyCapUsd: number }) {
+export function createBot(token: string, chatId: number, deps: SecretaryDeps, opts: { editor: string; dailyCapEur: number; eurPerUsd: number }) {
   const bot = new Bot(token);
   const history: ModelMessage[] = [];
-  const budget = new DailyBudget(opts.dailyCapUsd);
+  const budget = new DailyBudget(opts.dailyCapEur / opts.eurPerUsd, `€${opts.dailyCapEur}`);
   const pending = deps.pending;
 
   bot.use(authGuard(chatId, (ctx) => log.warn('ignored update from unauthorised chat', { chat: ctx.chat?.id, from: ctx.from?.id })) as never);

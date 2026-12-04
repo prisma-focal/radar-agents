@@ -48,7 +48,7 @@ export function makeEnv(over: Partial<StageEnv> = {}): StageEnv {
 }
 
 /** Fake GitHub API: records every call, answers the few endpoints the Publisher uses. */
-export function fakeGitHub(opts: { existingIssues?: string[]; existingBranches?: string[] } = {}) {
+export function fakeGitHub(opts: { existingIssues?: string[]; existingBranches?: string[]; openPRs?: string[] } = {}) {
   const calls: { method: string; path: string; body?: any }[] = [];
   const json = (status: number, body: unknown) => new Response(body === undefined ? null : JSON.stringify(body), { status });
   const fetchImpl = async (url: string, init?: RequestInit) => {
@@ -59,6 +59,7 @@ export function fakeGitHub(opts: { existingIssues?: string[]; existingBranches?:
     if (method === 'GET' && p.includes('/contents/src/content/radar/en')) return json(200, (opts.existingIssues ?? []).map((name) => ({ name })));
     if (method === 'GET' && p.includes('/contents/')) return json(404, { message: 'Not Found' });
     if (method === 'GET' && p.includes('/git/matching-refs/heads/radar/')) return json(200, (opts.existingBranches ?? []).map((b) => ({ ref: `refs/heads/${b}` })));
+    if (method === 'GET' && p.includes('/pulls?state=open')) return json(200, (opts.openPRs ?? []).map((ref, i) => ({ number: i + 1, head: { ref } })));
     if (method === 'GET' && p.endsWith('/git/ref/heads/main')) return json(200, { object: { sha: 'mainsha' } });
     if (method === 'GET' && p.includes('/git/ref/heads/')) {
       const b = p.split('/git/ref/heads/')[1];

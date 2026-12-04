@@ -38,25 +38,32 @@ export type Candidate = z.infer<typeof Candidate>;
 export const TopicStatus = z.enum(['pending', 'approved', 'auto-approved', 'rejected']);
 export type TopicStatus = z.infer<typeof TopicStatus>;
 
+/** Tags a Radar article may carry (a subset of the site's fixed list; the pipeline never invents one). */
+export const ARTICLE_TAGS = ['news', 'tools', 'productivity', 'numbers'] as const;
+export type ArticleTag = (typeof ARTICLE_TAGS)[number];
+
+/** One topic = one short, standalone article. Topics wait in a rolling queue; there is no weekly issue. */
 export const Topic = z.object({
-  id: z.string(), // t1, t2, …
+  id: z.string(), // t1, t2, … (never reused)
   title: z.string(),
   angle: z.string(),
   why: z.string(),
   urls: z.array(z.string()),
+  tag: z.enum(ARTICLE_TAGS).default('news'),
   status: TopicStatus,
   order: z.number().int(),
+  created: z.string(), // ISO timestamp; auto-approval counts from here
+  /** Set by a real (non-dry) draft attempt. A topic with a draft_status has left the queue. */
+  draft_status: z.enum(['pr', 'killed', 'failed']).optional(),
+  attempted: z.string().optional(), // ISO timestamp of that attempt
+  issue: z.number().int().optional(), // the article's running number (NNN) once a PR is open
+  pr: z.string().optional(),
 });
 export type Topic = z.infer<typeof Topic>;
 
 export const TopicsFile = z.object({
-  run: z.string(),
-  created: z.string(), // ISO timestamp
-  topics: z.array(Topic),
-  tip: z.object({ title: z.string(), idea: z.string(), status: TopicStatus }),
-  drafted: z.boolean().default(false),
-  /** Set by a real (non-dry) draft attempt. Scheduled retries skip once set; a manual rerun (--force) ignores it. */
-  draft_status: z.enum(['pr', 'killed', 'failed']).optional(),
+  next_id: z.number().int().positive().default(1),
+  topics: z.array(Topic).default([]),
 });
 export type TopicsFile = z.infer<typeof TopicsFile>;
 

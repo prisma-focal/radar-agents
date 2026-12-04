@@ -7,14 +7,21 @@ style_paths:
   en: src/content/radar/en/porque-agentes.md
   pt: src/content/radar/pt/porque-agentes.md
 
-spend_cap_usd: 2          # per run (ISO week): scout + plan + draft together; abort if exceeded
-auto_approve_hours: 24
-researcher_max_steps: 10  # per story
-stories: { min: 3, max: 5 }
-topics: { min: 5, max: 8 }
+spend_cap_eur: 3          # per ISO week: every scout, plan and draft that week together; abort if exceeded
+eur_per_usd: 0.91         # OpenRouter bills in USD; costs are shown, capped and published in EUR at this rate (ECB, 17 Nov 2026: 1 EUR = 1.0989 USD)
+auto_approve_hours: 24    # a topic still pending after this is auto-approved
+researcher_max_steps: 6   # per article
+queue:
+  target: 4               # the Planner tops up pending + approved topics to this many
+  max_new_per_plan: 3
+articles:
+  max_per_week: 5         # Radar is "at least weekly", not weekly: these are limits, not a schedule
+  min_hours_between: 20   # gap between two draft attempts
+  max_open_prs: 2         # don't pile up PRs waiting for review
+  words: { min: 120, max: 250 }
 scout:
   max_items_per_feed: 10
-  max_age_days: 10
+  max_age_days: 10        # also how long a candidate stays eligible for planning
   min_score: 5            # 0-10; below this a candidate is kept in the ledger but not offered to the Planner
 editor: Nuno
 timezone: Europe/Lisbon

@@ -7,7 +7,7 @@ export class SpendCapExceeded extends Error {
     readonly spent: number,
     readonly cap: number,
   ) {
-    super(`spend cap hit: $${spent.toFixed(4)} spent, cap $${cap.toFixed(2)}`);
+    super(`spend cap hit: ${spent.toFixed(4)} USD spent, cap ${cap.toFixed(4)} USD (the EUR cap at the configured rate)`);
   }
 }
 
